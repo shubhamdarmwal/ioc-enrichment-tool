@@ -1,0 +1,17 @@
+{
+  "name": "ioc-enrichment-tool",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SOC-style tool that enriches IOCs (IPs, domains, URLs, hashes) with free threat-intelligence APIs and returns one combined verdict.",
+  "license": "MIT",
+  "workspaces": [
+    "server"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "lookup": "npm run lookup -w server --",
+    "test": "npm test -w server"
+  }
+}
