@@ -21,6 +21,7 @@ import { fetchJson } from '../lib/http.js';
 import { STATUS, ERROR_CODE, safeError } from '../lib/errors.js';
 import { IOC_TYPES } from '../ioc/detect.js';
 import { VERDICT, okResult, notFoundResult, failedResult } from './sourceResult.js';
+import { virustotalSubScore, verdictForScore } from '../scoring/score.js';
 
 export const SOURCE = 'virustotal';
 const LABEL = 'VirusTotal';
@@ -37,16 +38,8 @@ export const SUPPORTED_TYPES = Object.freeze([
   IOC_TYPES.SHA256,
 ]);
 
-// Per-source score: each engine that says "malicious" adds 20 points, each
-// "suspicious" adds 10, capped at 100. Same bands as AbuseIPDB:
-//   1 engine  -> 20 (clean: one engine alone is often a false positive)
-//   2 engines -> 40 (suspicious)
-//   4 engines -> 80 (malicious)
-// The combined score across all sources is built in Phase 3.
-const POINTS_MALICIOUS = 20;
-const POINTS_SUSPICIOUS = 10;
-const SUSPICIOUS_FROM = 25;
-const MALICIOUS_FROM = 75;
+// The score in this source's row is its sub-score from scoring/weights.js:
+// 1-2 malicious engines -> 40, 3-9 -> 70, 10+ -> 95, only "suspicious" -> 20.
 
 const HASH_TYPES = new Set([IOC_TYPES.MD5, IOC_TYPES.SHA1, IOC_TYPES.SHA256]);
 const SHA256_HEX = /^[a-f0-9]{64}$/;
@@ -125,10 +118,8 @@ export function describeStats({ malicious, suspicious, totalEngines }) {
   if (totalEngines === 0) {
     return { verdict: VERDICT.UNKNOWN, score: null, summary: 'Known to VirusTotal, but not analysed yet' };
   }
-  const score = Math.min(100, malicious * POINTS_MALICIOUS + suspicious * POINTS_SUSPICIOUS);
-  let verdict = VERDICT.CLEAN;
-  if (score >= MALICIOUS_FROM) verdict = VERDICT.MALICIOUS;
-  else if (score >= SUSPICIOUS_FROM) verdict = VERDICT.SUSPICIOUS;
+  const score = virustotalSubScore({ malicious, suspicious, totalEngines });
+  const verdict = verdictForScore(score);
 
   let summary = `${malicious}/${totalEngines} engines: malicious`;
   if (suspicious > 0) summary += `, ${suspicious} suspicious`;

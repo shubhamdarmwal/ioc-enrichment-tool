@@ -30,6 +30,7 @@ import { fetchJson } from '../lib/http.js';
 import { STATUS, ERROR_CODE, safeError } from '../lib/errors.js';
 import { IOC_TYPES } from '../ioc/detect.js';
 import { VERDICT, okResult, notFoundResult, failedResult } from './sourceResult.js';
+import { otxSubScore, verdictForScore } from '../scoring/score.js';
 
 export const SOURCE = 'otx';
 const LABEL = 'AlienVault OTX';
@@ -46,16 +47,9 @@ export const SUPPORTED_TYPES = Object.freeze([
   IOC_TYPES.SHA256,
 ]);
 
-// Per-source score: 20 + 10 points per pulse, capped at 100. Same bands as
-// the other sources (suspicious from 25, malicious from 75):
-//   1 pulse   -> 30 (suspicious)
-//   6 pulses  -> 80 (malicious)
-// An allow-listed IOC is clean whatever the count. The combined score
-// across all sources is built in Phase 3.
-const BASE_POINTS = 20;
-const POINTS_PER_PULSE = 10;
-const SUSPICIOUS_FROM = 25;
-const MALICIOUS_FROM = 75;
+// The score in this source's row is its sub-score from scoring/weights.js:
+// 1-2 pulses -> 30, 3-9 -> 60, 10+ -> 80. Allow-listed -> 0 whatever the
+// count. 0 pulses -> no data (unknown).
 const MAX_LISTED = 50;
 
 // "validation" sources that really mean "this is known to be harmless".
@@ -125,11 +119,8 @@ export function describePulses({ pulseCount, allowListed, allowListReasons }) {
     return { verdict: VERDICT.UNKNOWN, score: null, summary: 'Not in any OTX threat pulse' };
   }
 
-  const score = Math.min(100, BASE_POINTS + pulseCount * POINTS_PER_PULSE);
-  let verdict = VERDICT.CLEAN;
-  if (score >= MALICIOUS_FROM) verdict = VERDICT.MALICIOUS;
-  else if (score >= SUSPICIOUS_FROM) verdict = VERDICT.SUSPICIOUS;
-  return { verdict, score, summary: `Referenced in ${pulses}` };
+  const score = otxSubScore({ pulseCount, allowListed });
+  return { verdict: verdictForScore(score), score, summary: `Referenced in ${pulses}` };
 }
 
 /**

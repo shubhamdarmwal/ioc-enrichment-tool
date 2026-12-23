@@ -70,11 +70,13 @@ describe('apiUrl / guiLink / urlId', () => {
 describe('describeStats', () => {
   it.each([
     [0, 0, 94, 'clean', 0, '0/94 engines: malicious'],
-    [1, 0, 94, 'clean', 20, '1/94 engines: malicious'],
+    [0, 3, 94, 'clean', 20, '0/94 engines: malicious, 3 suspicious'],
+    [1, 0, 94, 'suspicious', 40, '1/94 engines: malicious'],
     [2, 0, 94, 'suspicious', 40, '2/94 engines: malicious'],
-    [0, 3, 94, 'suspicious', 30, '0/94 engines: malicious, 3 suspicious'],
-    [4, 0, 94, 'malicious', 80, '4/94 engines: malicious'],
-    [62, 0, 71, 'malicious', 100, '62/71 engines: malicious'],
+    [3, 0, 94, 'malicious', 70, '3/94 engines: malicious'],
+    [9, 0, 94, 'malicious', 70, '9/94 engines: malicious'],
+    [10, 0, 94, 'malicious', 95, '10/94 engines: malicious'],
+    [62, 0, 71, 'malicious', 95, '62/71 engines: malicious'],
   ])('%i malicious + %i suspicious of %i -> %s (%i)', (malicious, suspicious, totalEngines, verdict, score, summary) => {
     expect(describeStats({ malicious, suspicious, totalEngines })).toEqual({ verdict, score, summary });
   });
@@ -95,7 +97,7 @@ describe('normalizeVirusTotal', () => {
       source: 'virustotal',
       status: 'ok',
       verdict: 'malicious',
-      score: 100,
+      score: 95,
       summary: '62/71 engines: malicious',
       link: `https://www.virustotal.com/gui/file/${EICAR_SHA256}`,
       latencyMs: 300,
@@ -123,7 +125,7 @@ describe('normalizeVirusTotal', () => {
 
   it('reads a suspicious domain with unique categories', () => {
     const r = normalizeVirusTotal(fixture('domain-suspicious'), { ioc: ioc('login-example.test') });
-    expect(r).toMatchObject({ verdict: 'suspicious', score: 50, summary: '2/94 engines: malicious, 1 suspicious' });
+    expect(r).toMatchObject({ verdict: 'suspicious', score: 40, summary: '2/94 engines: malicious, 1 suspicious' });
     expect(r.details.categories).toEqual(['phishing', 'newly registered websites']);
     expect(r.details.registrar).toBe('Example Registrar, Inc.');
   });

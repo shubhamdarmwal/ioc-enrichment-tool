@@ -250,7 +250,8 @@ The numbers above are illustrative.
 | | `not_found` | no data (not clean!) |
 | AbuseIPDB | `abuseConfidenceScore` | used directly |
 | | whitelisted | 0 |
-| OTX | 0 / 1–2 / 3–9 / 10+ pulses | 0 / 30 / 60 / 80 |
+| OTX | 0 pulses | no data (not clean!): OTX answers "0 pulses" for anything it has never heard of |
+| | 1–2 / 3–9 / 10+ pulses | 30 / 60 / 80 |
 | | whitelisted (validation entries) | 0 |
 
 **Weights:** VirusTotal 0.5, AbuseIPDB 0.3, OTX 0.2, re-normalized over the sources with data. OTX gets the lowest weight because benign infrastructure like `8.8.8.8` appears in many community pulses.
@@ -258,19 +259,20 @@ The numbers above are illustrative.
 **Overrides:**
 - VT 10+ malicious → at least Malicious.
 - 2+ sources in the malicious band → Malicious.
-- Whitelisted and VT 0 → at most Suspicious.
+- Whitelisted and VT 0 → at most Suspicious. Applied first, so the two raises above win over an allow-list. Its reason is only added when it actually lowers the score.
 
 | Score | Verdict |
 |---|---|
 | 0–24 | Clean |
 | 25–59 | Suspicious |
 | 60–100 | Malicious |
-| no source returned data | Unknown |
+| no source returned data | Unknown (confidence: none) |
 
 **Confidence:**
 - High: 2+ sources with data that agree.
 - Medium: 2+ sources that disagree.
 - Low: 1 source.
+- A source that should have answered but didn't (timeout, bad key, quota, no key) lowers confidence one step.
 
 **Explainability:** the UI shows a "Why?" list built from `reasons[]` plus a per-source table with sub-score, weight, summary and a link to the vendor's page.
 

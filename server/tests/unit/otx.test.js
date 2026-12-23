@@ -52,9 +52,11 @@ describe('otxSection / apiUrl / webLink', () => {
 describe('describePulses', () => {
   it.each([
     [1, 'suspicious', 30, 'Referenced in 1 pulse'],
-    [5, 'suspicious', 70, 'Referenced in 5 pulses'],
-    [6, 'malicious', 80, 'Referenced in 6 pulses'],
-    [50, 'malicious', 100, 'Referenced in 50+ pulses'],
+    [2, 'suspicious', 30, 'Referenced in 2 pulses'],
+    [3, 'malicious', 60, 'Referenced in 3 pulses'],
+    [9, 'malicious', 60, 'Referenced in 9 pulses'],
+    [10, 'malicious', 80, 'Referenced in 10 pulses'],
+    [50, 'malicious', 80, 'Referenced in 50+ pulses'],
   ])('%i pulses -> %s (%i)', (pulseCount, verdict, score, summary) => {
     expect(describePulses({ pulseCount, allowListed: false, allowListReasons: [] })).toEqual({ verdict, score, summary });
   });
@@ -115,7 +117,7 @@ describe('normalizeOtx', () => {
 
   it('collects malware families, ATT&CK IDs and adversaries from pulses', () => {
     const r = normalizeOtx(fixture('hostname-malicious'), { ioc: ioc('cdn.bad-example.test') });
-    expect(r).toMatchObject({ verdict: 'malicious', score: 100, summary: 'Referenced in 8 pulses' });
+    expect(r).toMatchObject({ verdict: 'malicious', score: 60, summary: 'Referenced in 8 pulses' });
     expect(r.details.malwareFamilies).toEqual(['Emotet', 'Qakbot']);
     expect(r.details.attackIds).toEqual(['T1071.001', 'T1059']); // 'not-an-id' dropped
     expect(r.details.adversaries).toEqual(['TA542']);
