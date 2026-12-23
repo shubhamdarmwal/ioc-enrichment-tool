@@ -149,3 +149,83 @@ describe('lookupAll', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1); // only OTX was asked
   });
 });
+
+describe('lookupAll with a cache', async () => {
+  const { createCache } = await import('../../src/services/cache.js');
+  const { failedResult } = await import('../../src/sources/sourceResult.js');
+
+  it('asks each source once, then serves the stored answer marked cached', async () => {
+    const cache = createCache();
+    const sources = [fakeSource('a', ['ipv4']), fakeSource('b', ['ipv4'])];
+    const first = await lookupAll(ioc('8.8.8.8'), { sources, cache });
+    expect(first.every((r) => r.cached === false)).toBe(true);
+
+    const second = await lookupAll(ioc('8.8.8.8'), { sources, cache });
+    expect(second.map((r) => r.cached)).toEqual([true, true]);
+    expect(second.map((r) => r.latencyMs)).toEqual([0, 0]);
+    expect(second[0].summary).toBe('a ok');
+    expect(second[0].fetchedAt).toBe(first[0].fetchedAt); // shows how old the answer is
+    for (const s of sources) expect(s.lookup).toHaveBeenCalledTimes(1);
+  });
+
+  it('treats a defanged and a plain IOC as the same entry', async () => {
+    const cache = createCache();
+    const sources = [fakeSource('a', ['ipv4'])];
+    await lookupAll(ioc('8[.]8[.]8[.]8'), { sources, cache });
+    await lookupAll(ioc('8.8.8.8'), { sources, cache });
+    expect(sources[0].lookup).toHaveBeenCalledTimes(1);
+  });
+
+  it('caches not_found too, but never failures', async () => {
+    const cache = createCache();
+    const sources = [
+      fakeSource('nf', ['ipv4'], async () => failedResult({ source: 'nf', status: 'not_found' })),
+      fakeSource('slow', ['ipv4'], async () => failedResult({ source: 'slow', status: 'timeout' })),
+      fakeSource('busy', ['ipv4'], async () => failedResult({ source: 'busy', status: 'rate_limited' })),
+      fakeSource('bug', ['ipv4'], async () => { throw new Error('boom'); }),
+    ];
+    await lookupAll(ioc('8.8.8.8'), { sources, cache });
+    const again = await lookupAll(ioc('8.8.8.8'), { sources, cache });
+    expect(again.map((r) => r.cached)).toEqual([true, false, false, false]);
+    expect(sources.map((s) => s.lookup.mock.calls.length)).toEqual([1, 2, 2, 2]);
+  });
+
+  it('only retries the source that failed last time', async () => {
+    const cache = createCache();
+    let otxDown = true;
+    const sources = [
+      fakeSource('vt', ['ipv4']),
+      fakeSource('otx', ['ipv4'], async () =>
+        otxDown ? failedResult({ source: 'otx', status: 'timeout' }) : okResult({ source: 'otx', verdict: 'clean', score: 0, summary: 'otx ok' })),
+    ];
+    await lookupAll(ioc('8.8.8.8'), { sources, cache });
+    otxDown = false;
+    const again = await lookupAll(ioc('8.8.8.8'), { sources, cache });
+    expect(again.map((r) => [r.cached, r.status])).toEqual([[true, 'ok'], [false, 'ok']]);
+    expect(sources[0].lookup).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps different IOCs and different sources apart', async () => {
+    const cache = createCache();
+    const sources = [fakeSource('a', ['ipv4']), fakeSource('b', ['ipv4'])];
+    await lookupAll(ioc('8.8.8.8'), { sources, cache });
+    await lookupAll(ioc('1.1.1.1'), { sources, cache });
+    expect(cache.stats().size).toBe(4);
+    expect(sources[0].lookup).toHaveBeenCalledTimes(2);
+  });
+
+  it('never stores the API key', async () => {
+    const cache = createCache();
+    const sources = [fakeSource('a', ['ipv4'])];
+    await lookupAll(ioc('8.8.8.8'), { sources, cache, keys: { aKey: 'super-secret-key' } });
+    expect(JSON.stringify(cache.get('a:ipv4:8.8.8.8'))).not.toContain('super-secret-key');
+  });
+
+  it('does not cache skipped private IPs or unsupported types', async () => {
+    const cache = createCache();
+    const sources = [fakeSource('a', ['domain'])];
+    await lookupAll(ioc('10.0.0.5'), { sources, cache });
+    await lookupAll(ioc('8.8.8.8'), { sources, cache });
+    expect(cache.stats().size).toBe(0);
+  });
+});

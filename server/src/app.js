@@ -10,6 +10,7 @@ import { notFound } from './middleware/notFound.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { securityHeaders } from './middleware/security.js';
 import { createRateLimiter } from './middleware/rateLimiter.js';
+import { createCache } from './services/cache.js';
 
 /** The largest request body we accept. One IOC is at most 2048 characters. */
 export const BODY_LIMIT = '50kb';
@@ -22,9 +23,12 @@ export const BODY_LIMIT = '50kb';
  * @param {readonly object[]} [options.sources]  tests can swap in fake sources
  * @param {number} [options.lookupRateLimit]   lookups per IP per minute (default 30)
  * @param {boolean} [options.production]       turns on HSTS (default: NODE_ENV)
+ * @param {object|null} [options.cache]        result cache; a new one by default, null turns it off
  */
 export function createApp(options = {}) {
   const app = express();
+  // One cache for the whole app, shared by every request.
+  const routeOptions = { ...options, cache: options.cache === undefined ? createCache() : options.cache };
 
   // Don't advertise "X-Powered-By: Express": it only helps attackers pick exploits.
   app.disable('x-powered-by');
@@ -38,8 +42,8 @@ export function createApp(options = {}) {
   // Parse JSON bodies, refusing anything over the limit.
   app.use(express.json({ limit: BODY_LIMIT }));
 
-  app.use('/api/health', healthRouter(options));
-  app.use('/api/lookup', lookupRouter(options));
+  app.use('/api/health', healthRouter(routeOptions));
+  app.use('/api/lookup', lookupRouter(routeOptions));
 
   app.use(notFound);
   app.use(errorHandler);

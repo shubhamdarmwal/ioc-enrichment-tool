@@ -17,7 +17,7 @@ export const lookupSchema = z.strictObject({
   ioc: z.string().trim().min(1, 'ioc must not be empty').max(MAX_INPUT_LENGTH, `ioc must be at most ${MAX_INPUT_LENGTH} characters`),
 });
 
-export function lookupRouter({ enrich = realEnrich, keys, timeoutMs, sources } = {}) {
+export function lookupRouter({ enrich = realEnrich, keys, timeoutMs, sources, cache } = {}) {
   const router = Router();
 
   router.post('/', async (req, res) => {
@@ -28,7 +28,7 @@ export function lookupRouter({ enrich = realEnrich, keys, timeoutMs, sources } =
       return res.status(400).json({ error: { code: 'INVALID_REQUEST', message: `Expected { "ioc": "..." }: ${message}` } });
     }
 
-    const outcome = await enrich(parsed.data.ioc, { keys, timeoutMs, sources });
+    const outcome = await enrich(parsed.data.ioc, { keys, timeoutMs, sources, cache });
     if (!outcome.ok) return res.status(422).json({ error: outcome.error });
     return res.json(outcome.result);
   });

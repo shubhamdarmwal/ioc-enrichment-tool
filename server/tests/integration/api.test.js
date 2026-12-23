@@ -38,6 +38,7 @@ describe('GET /api/health', () => {
         { id: 'abuseipdb', label: 'AbuseIPDB', configured: true },
         { id: 'otx', label: 'AlienVault OTX', configured: false },
       ],
+      cache: { size: 0, maxEntries: 5000, hits: 0, misses: 0 },
     });
     expect(res.text).not.toContain('secret');
   });
@@ -191,7 +192,8 @@ describe('security headers (helmet)', () => {
 
 describe('rate limit on /api/lookup', () => {
   it('answers 429 in our JSON shape once the limit is used up', async () => {
-    const { http, sources } = app({ lookupRateLimit: 2 });
+    // cache off, so every allowed request really reaches the sources
+    const { http, sources } = app({ lookupRateLimit: 2, cache: null });
     for (let i = 0; i < 2; i += 1) {
       const ok = await http.post('/api/lookup').send({ ioc: '8.8.8.8' });
       expect(ok.status).toBe(200);
@@ -222,5 +224,43 @@ describe('rate limit on /api/lookup', () => {
   it('defaults to 30 lookups per minute', async () => {
     const res = await app().http.post('/api/lookup').send({ ioc: '8.8.8.8' });
     expect(res.headers['ratelimit-policy']).toContain('q=30');
+  });
+});
+
+describe('cache', () => {
+  it('serves the second lookup of the same IOC from the cache', async () => {
+    const { http, sources } = app();
+    const first = await http.post('/api/lookup').send({ ioc: '8.8.8.8' });
+    expect(first.body.sources.map((s) => s.cached)).toEqual([false, false, false]);
+
+    const second = await http.post('/api/lookup').send({ ioc: '8[.]8[.]8[.]8' });
+    expect(second.status).toBe(200);
+    expect(second.body.sources.map((s) => s.cached)).toEqual([true, true, true]);
+    expect(second.body.verdict).toBe(first.body.verdict);
+    for (const s of sources) expect(s.lookup).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows cache numbers, but never the IOCs, on /api/health', async () => {
+    const { http } = app();
+    await http.post('/api/lookup').send({ ioc: '8.8.8.8' });
+    await http.post('/api/lookup').send({ ioc: '8.8.8.8' });
+    const res = await http.get('/api/health');
+    expect(res.body.cache).toEqual({ size: 3, maxEntries: 5000, hits: 3, misses: 3 });
+    expect(res.text).not.toContain('8.8.8.8');
+  });
+
+  it('can be turned off with cache: null', async () => {
+    const { http, sources } = app({ cache: null });
+    await http.post('/api/lookup').send({ ioc: '8.8.8.8' });
+    await http.post('/api/lookup').send({ ioc: '8.8.8.8' });
+    expect(sources[0].lookup).toHaveBeenCalledTimes(2);
+    expect((await http.get('/api/health')).body.cache).toBeNull();
+  });
+
+  it('two apps do not share a cache', async () => {
+    const sources = fakeSources();
+    await app({ sources }).http.post('/api/lookup').send({ ioc: '8.8.8.8' });
+    await app({ sources }).http.post('/api/lookup').send({ ioc: '8.8.8.8' });
+    expect(sources[0].lookup).toHaveBeenCalledTimes(2);
   });
 });

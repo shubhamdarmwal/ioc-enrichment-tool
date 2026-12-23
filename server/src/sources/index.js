@@ -10,6 +10,15 @@ import * as abuseipdb from './abuseipdb.js';
 import * as otx from './otx.js';
 import { STATUS, ERROR_CODE, safeError } from '../lib/errors.js';
 import { failedResult } from './sourceResult.js';
+import { ttlFor } from '../services/cache.js';
+
+/** Only real answers are worth keeping. A timeout or rate limit should be retried next time. */
+const CACHEABLE = new Set([STATUS.OK, STATUS.NOT_FOUND]);
+
+/** One cache entry per source and IOC. The API key is never part of it. */
+export function cacheKey(sourceId, ioc) {
+  return `${sourceId}:${ioc.type}:${ioc.value}`;
+}
 
 /**
  * @typedef {object} Source
@@ -38,6 +47,8 @@ export function sourcesFor(type, sources = SOURCES) {
  * - Sources that don't support the type are not called; they get an
  *   "unsupported" result so the output still lists them.
  * - Private / reserved addresses are never sent: every source gets "skipped".
+ * - With a cache, each source is checked on its own: a stored answer is
+ *   reused (cached: true), and only the missing sources are asked.
  * - Promise.allSettled waits for every source, whether it succeeds or fails,
  *   so one broken source (bad key, timeout, even a bug) never breaks the rest.
  *
@@ -47,9 +58,10 @@ export function sourcesFor(type, sources = SOURCES) {
  * @param {number} [options.timeoutMs]
  * @param {number} [options.retryBaseMs] tests use 0
  * @param {readonly Source[]} [options.sources]  tests pass fakes
+ * @param {ReturnType<import('../services/cache.js').createCache>} [options.cache]
  * @returns {Promise<object[]>} one SourceResult per source, in `sources` order
  */
-export async function lookupAll(ioc, { keys = {}, timeoutMs, retryBaseMs, sources = SOURCES } = {}) {
+export async function lookupAll(ioc, { keys = {}, timeoutMs, retryBaseMs, sources = SOURCES, cache = null } = {}) {
   if (ioc.reservedRange) {
     return sources.map((s) =>
       failedResult({
@@ -71,10 +83,17 @@ export async function lookupAll(ioc, { keys = {}, timeoutMs, retryBaseMs, source
           }),
         );
       }
+      const key = cacheKey(s.id, ioc);
+      const stored = cache?.get(key);
+      if (stored) return Promise.resolve({ ...stored, cached: true, latencyMs: 0 });
+
       // .then() turns even a synchronous throw into a rejected promise.
-      return Promise.resolve().then(() =>
-        s.lookup(ioc, { apiKey: keys[s.keyName] ?? null, timeoutMs, retryBaseMs }),
-      );
+      return Promise.resolve()
+        .then(() => s.lookup(ioc, { apiKey: keys[s.keyName] ?? null, timeoutMs, retryBaseMs }))
+        .then((result) => {
+          if (cache && CACHEABLE.has(result?.status)) cache.set(key, result, ttlFor(ioc.type));
+          return result;
+        });
     }),
   );
 
