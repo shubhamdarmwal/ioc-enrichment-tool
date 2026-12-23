@@ -1,0 +1,14 @@
+{
+  "indicator": "3395856ce81f2b7382dee72602f798b642f14140",
+  "type": "sha1",
+  "type_title": "FileHash-SHA1",
+  "validation": [
+    { "source": "akamai", "message": "Akamai rank: #20", "name": "Akamai Popular Domain" }
+  ],
+  "pulse_info": {
+    "count": 1,
+    "pulses": [
+      { "id": "bad id with spaces", "name": "Single report", "created": "2026-10-01T00:00:00", "tags": [], "adversary": "", "malware_families": [], "attack_ids": [] }
+    ]
+  }
+}

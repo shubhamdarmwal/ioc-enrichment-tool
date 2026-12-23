@@ -1,0 +1,16 @@
+{
+  "indicator": "example.com",
+  "type": "domain",
+  "type_title": "Domain",
+  "validation": [
+    { "source": "akamai", "message": "Akamai rank: #1608", "name": "Akamai Popular Domain" },
+    { "source": "majestic", "message": "Whitelisted domain example.com", "name": "Whitelisted domain" },
+    { "source": "whitelist", "message": "Whitelisted domain example.com", "name": "Whitelisted domain" }
+  ],
+  "pulse_info": {
+    "count": 50,
+    "pulses": [
+      { "id": "63d10e46581edfe9bba0da3f", "name": "Microsoft Phishing Collection", "created": "2023-01-25T11:11:02.458000", "tags": ["urls", "phishing", "scam"], "adversary": "", "malware_families": [], "attack_ids": [], "TLP": "green" }
+    ]
+  }
+}
