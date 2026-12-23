@@ -11,6 +11,8 @@
     "node": ">=22"
   },
   "scripts": {
+    "start": "npm start -w server",
+    "dev": "npm run dev -w server",
     "lookup": "npm run lookup -w server --",
     "test": "npm test -w server"
   }
