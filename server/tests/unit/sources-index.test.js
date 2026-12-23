@@ -1,0 +1,151 @@
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { detectIoc } from '../../src/ioc/detect.js';
+import { SOURCES, sourcesFor, lookupAll } from '../../src/sources/index.js';
+import { okResult } from '../../src/sources/sourceResult.js';
+
+const ioc = (input) => {
+  const r = detectIoc(input);
+  if (!r.valid) throw new Error(`test IOC is invalid: ${input}`);
+  return r;
+};
+
+const fixture = (path) => readFileSync(new URL(`../fixtures/${path}.json`, import.meta.url), 'utf8');
+
+/** A fake source that records how it was called. */
+function fakeSource(id, supports, impl) {
+  return {
+    id,
+    label: id.toUpperCase(),
+    keyName: `${id}Key`,
+    supports,
+    lookup: vi.fn(impl ?? (async () => okResult({ source: id, verdict: 'clean', score: 0, summary: `${id} ok` }))),
+  };
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('SOURCES / sourcesFor', () => {
+  it('lists VirusTotal, AbuseIPDB and OTX in display order', () => {
+    expect(SOURCES.map((s) => s.id)).toEqual(['virustotal', 'abuseipdb', 'otx']);
+  });
+
+  it.each([
+    ['ipv4', ['virustotal', 'abuseipdb', 'otx']],
+    ['ipv6', ['virustotal', 'abuseipdb', 'otx']],
+    ['domain', ['virustotal', 'otx']],
+    ['url', ['virustotal', 'otx']],
+    ['md5', ['virustotal', 'otx']],
+    ['sha256', ['virustotal', 'otx']],
+  ])('%s is checked by %j', (type, ids) => {
+    expect(sourcesFor(type).map((s) => s.id)).toEqual(ids);
+  });
+});
+
+describe('lookupAll', () => {
+  it('passes each source its own key and keeps the source order', async () => {
+    const a = fakeSource('a', ['ipv4']);
+    const b = fakeSource('b', ['ipv4']);
+    const results = await lookupAll(ioc('8.8.8.8'), {
+      keys: { aKey: 'key-a', bKey: 'key-b' },
+      timeoutMs: 1234,
+      sources: [a, b],
+    });
+    expect(results.map((r) => r.source)).toEqual(['a', 'b']);
+    expect(a.lookup.mock.calls[0][1]).toMatchObject({ apiKey: 'key-a', timeoutMs: 1234 });
+    expect(b.lookup.mock.calls[0][1]).toMatchObject({ apiKey: 'key-b', timeoutMs: 1234 });
+  });
+
+  it('asks all sources at the same time, not one after another', async () => {
+    const started = [];
+    let release;
+    const gate = new Promise((resolve) => (release = resolve));
+    const slow = (id) =>
+      fakeSource(id, ['ipv4'], async () => {
+        started.push(id);
+        await gate;
+        return okResult({ source: id, verdict: 'clean', score: 0, summary: 'ok' });
+      });
+
+    const pending = lookupAll(ioc('8.8.8.8'), { sources: [slow('a'), slow('b'), slow('c')] });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(started).toEqual(['a', 'b', 'c']); // all started before any finished
+    release();
+    expect(await pending).toHaveLength(3);
+  });
+
+  it('does not call a source that cannot check this type, but still lists it', async () => {
+    const ipOnly = fakeSource('iponly', ['ipv4']);
+    const all = fakeSource('all', ['ipv4', 'domain']);
+    const results = await lookupAll(ioc('example.com'), { sources: [ipOnly, all] });
+    expect(ipOnly.lookup).not.toHaveBeenCalled();
+    expect(results[0]).toMatchObject({ source: 'iponly', status: 'unsupported', verdict: 'unknown' });
+    expect(results[0].summary).toBe('IPONLY does not check domain indicators.');
+    expect(results[1]).toMatchObject({ source: 'all', status: 'ok' });
+  });
+
+  it.each(['10.0.0.1', '127.0.0.1', 'http://192.168.0.5/login'])('never calls any source for %s', async (input) => {
+    const a = fakeSource('a', ['ipv4', 'url']);
+    const results = await lookupAll(ioc(input), { sources: [a] });
+    expect(a.lookup).not.toHaveBeenCalled();
+    expect(results[0]).toMatchObject({ status: 'skipped' });
+    expect(results[0].error.code).toBe('PRIVATE_ADDRESS');
+  });
+
+  it('survives a source that throws, without leaking the error text', async () => {
+    const broken = fakeSource('broken', ['ipv4'], async () => {
+      throw new Error('crash with secret-key-xyz');
+    });
+    const syncBroken = fakeSource('syncbroken', ['ipv4'], () => {
+      throw new Error('sync crash');
+    });
+    const fine = fakeSource('fine', ['ipv4']);
+    const results = await lookupAll(ioc('8.8.8.8'), { sources: [broken, syncBroken, fine] });
+
+    expect(results[0]).toMatchObject({ source: 'broken', status: 'error', verdict: 'unknown' });
+    expect(results[0].error.code).toBe('INTERNAL_ERROR');
+    expect(JSON.stringify(results)).not.toContain('secret-key-xyz');
+    expect(results[1]).toMatchObject({ source: 'syncbroken', status: 'error' });
+    expect(results[2]).toMatchObject({ source: 'fine', status: 'ok' });
+  });
+
+  it('with the real sources: one bad key does not break the other two', async () => {
+    // Route each request by host to a saved answer; VirusTotal rejects its key.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url) => {
+        const host = new URL(url).hostname;
+        if (host === 'www.virustotal.com') return new Response('{}', { status: 401 });
+        if (host === 'api.abuseipdb.com') return new Response(fixture('abuseipdb/whitelisted'), { status: 200 });
+        if (host === 'otx.alienvault.com') return new Response(fixture('otx/ip-allowlisted'), { status: 200 });
+        throw new Error(`unexpected host ${host}`);
+      }),
+    );
+
+    const results = await lookupAll(ioc('8.8.8.8'), {
+      keys: { virustotalApiKey: 'bad', abuseipdbApiKey: 'good', otxApiKey: 'good' },
+      retryBaseMs: 0,
+    });
+
+    expect(results.map((r) => [r.source, r.status, r.verdict])).toEqual([
+      ['virustotal', 'auth_error', 'unknown'],
+      ['abuseipdb', 'ok', 'clean'],
+      ['otx', 'ok', 'clean'],
+    ]);
+    expect(results[0].summary).toContain('VIRUSTOTAL_API_KEY');
+  });
+
+  it('with the real sources: a missing key is skipped without a network call', async () => {
+    const fetchMock = vi.fn(async () => new Response(fixture('otx/domain-noisy-allowlisted'), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const results = await lookupAll(ioc('example.com'), { keys: { otxApiKey: 'good' }, retryBaseMs: 0 });
+
+    expect(results.map((r) => [r.source, r.status])).toEqual([
+      ['virustotal', 'skipped'],
+      ['abuseipdb', 'unsupported'],
+      ['otx', 'ok'],
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(1); // only OTX was asked
+  });
+});

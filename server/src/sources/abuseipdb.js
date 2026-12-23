@@ -17,6 +17,7 @@
 
 import { fetchJson } from '../lib/http.js';
 import { STATUS, ERROR_CODE, safeError } from '../lib/errors.js';
+import { IOC_TYPES } from '../ioc/detect.js';
 import { VERDICT, okResult, notFoundResult, failedResult } from './sourceResult.js';
 
 const CHECK_URL = 'https://api.abuseipdb.com/api/v2/check';
@@ -140,4 +141,28 @@ export async function checkIp(ip, { apiKey, timeoutMs = 8000, maxAgeInDays = 90,
     latencyMs: res.latencyMs,
     quotaRemaining: Number.isInteger(quotaRemaining) ? quotaRemaining : null,
   });
+}
+
+export const SUPPORTED_TYPES = Object.freeze([IOC_TYPES.IPV4, IOC_TYPES.IPV6]);
+
+/**
+ * Same shape as the other sources: lookup(ioc, options), where ioc comes
+ * from detectIoc(). Only IP addresses are checked.
+ */
+export async function lookup(ioc, options) {
+  if (!SUPPORTED_TYPES.includes(ioc.type)) {
+    return failedResult({
+      source: SOURCE,
+      status: STATUS.UNSUPPORTED,
+      error: safeError(ERROR_CODE.UNSUPPORTED_TYPE, `${LABEL} only checks IP addresses.`),
+    });
+  }
+  if (ioc.reservedRange) {
+    return failedResult({
+      source: SOURCE,
+      status: STATUS.SKIPPED,
+      error: safeError(ERROR_CODE.PRIVATE_ADDRESS, 'Private or reserved address - not sent to third-party APIs.'),
+    });
+  }
+  return checkIp(ioc.value, options);
 }

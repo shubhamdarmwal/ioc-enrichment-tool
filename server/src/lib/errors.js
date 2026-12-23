@@ -29,6 +29,7 @@ export const ERROR_CODE = Object.freeze({
   HOST_NOT_ALLOWED: 'HOST_NOT_ALLOWED',
   UNSUPPORTED_TYPE: 'UNSUPPORTED_TYPE', // this source can't check this IOC type
   PRIVATE_ADDRESS: 'PRIVATE_ADDRESS', //   private/reserved IP, never sent out
+  INTERNAL_ERROR: 'INTERNAL_ERROR', //     a bug in our own code
 });
 
 /**

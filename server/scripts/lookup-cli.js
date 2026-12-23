@@ -1,18 +1,21 @@
 #!/usr/bin/env node
-// lookup-cli.js - Phase 1 console tool.
+// lookup-cli.js - console tool (Phases 1-2).
 //
 // Usage (from the repo root):
 //   npm run lookup -- 8.8.8.8
 //   npm run lookup -- "8[.]8[.]8[.]8" example.com 44d88612fea8a8f36de82e1278abb02f
 //   npm run lookup -- --detect-only "hxxps://evil[.]com/login"
 //
-// For every argument it: detects the IOC type, and if it is a public IP,
-// asks AbuseIPDB about it. Other sources arrive in Phase 2.
+// For every argument it detects the IOC type, then asks every source that
+// supports that type (VirusTotal, AbuseIPDB, AlienVault OTX) at the same
+// time, and prints one row per source. A source that fails (bad key,
+// timeout, quota) shows its problem in its row; the others still answer.
+// The combined verdict across sources arrives in Phase 3.
 
 import { styleText } from 'node:util';
 import { config } from '../src/config.js';
-import { detectIoc, IOC_TYPES } from '../src/ioc/detect.js';
-import { checkIp } from '../src/sources/abuseipdb.js';
+import { detectIoc } from '../src/ioc/detect.js';
+import { SOURCES, lookupAll } from '../src/sources/index.js';
 
 // styleText adds terminal colours (and automatically skips them when output
 // is not a terminal or NO_COLOR is set).
@@ -25,9 +28,20 @@ const cyan = (t) => styleText('cyan', t);
 
 const label = (name) => dim(name.padEnd(12));
 
+// Table column widths. Pad BEFORE colouring: colour codes are invisible
+// characters that would otherwise break the alignment.
+const COL_SOURCE = 16;
+const COL_VERDICT = 14;
+const COL_SCORE = 6;
+
+const VERDICT_COLOUR = { clean: green, suspicious: yellow, malicious: red, unknown: dim };
+
+// Statuses that are a choice or a fact, not a failure.
+const QUIET_STATUSES = new Set(['unsupported', 'skipped', 'not_found']);
+
 function printUsage() {
   console.log(`
-${bold('IOC Enrichment Tool - Phase 1 CLI')}
+${bold('IOC Enrichment Tool - CLI')}
 
 Usage:
   npm run lookup -- <ioc> [more iocs...]
@@ -40,31 +54,36 @@ Examples:
 `);
 }
 
-// Colour a source's own verdict. (The combined verdict arrives in Phase 3.)
-const VERDICT_COLOUR = { clean: green, suspicious: yellow, malicious: red, unknown: dim };
+/** The text and colour of the Verdict column for one result. */
+function verdictCell(result) {
+  if (result.status === 'ok') return { text: result.verdict, colour: VERDICT_COLOUR[result.verdict] ?? dim };
+  if (result.status === 'unsupported') return { text: 'n/a', colour: dim };
+  const colour = QUIET_STATUSES.has(result.status) ? yellow : red;
+  return { text: `[${result.status}]`, colour };
+}
 
-function printAbuseResult(result) {
-  if (result.status !== 'ok') {
-    const colour = result.status === 'skipped' || result.status === 'not_found' ? yellow : red;
-    console.log(`${label('AbuseIPDB')}${colour(`[${result.status}]`)} ${result.summary}`);
-    return;
+function printSourceTable(results) {
+  const labelOf = Object.fromEntries(SOURCES.map((s) => [s.id, s.label]));
+
+  console.log(
+    dim(`${'Source'.padEnd(COL_SOURCE)}${'Verdict'.padEnd(COL_VERDICT)}${'Score'.padStart(COL_SCORE)}  Summary`),
+  );
+  for (const r of results) {
+    const v = verdictCell(r);
+    const score = r.score === null ? '-' : String(r.score);
+    const summary = r.status === 'unsupported' ? dim(r.summary) : r.summary;
+    console.log(
+      `${(labelOf[r.source] ?? r.source).padEnd(COL_SOURCE)}` +
+        `${v.colour(v.text.padEnd(COL_VERDICT))}` +
+        `${score.padStart(COL_SCORE)}  ${summary}`,
+    );
   }
 
-  const d = result.details;
-  console.log(`${label('AbuseIPDB')}${(VERDICT_COLOUR[result.verdict] ?? dim)(result.summary)}`);
-  console.log(
-    `${label('')}${d.totalReports} reports from ${d.distinctReporters} users` +
-      (d.lastReportedAt ? `, last on ${d.lastReportedAt.slice(0, 10)}` : ''),
-  );
-  const facts = [
-    d.countryCode,
-    d.isp,
-    d.usageType,
-    d.isWhitelisted ? 'whitelisted' : null,
-    d.isTor ? 'Tor exit node' : null,
-  ].filter(Boolean);
-  if (facts.length) console.log(`${label('')}${facts.join(' · ')}`);
-  console.log(`${label('')}${dim(result.link)}  ${dim(`(${result.latencyMs} ms)`)}`);
+  const links = results.filter((r) => r.link && r.status !== 'unsupported');
+  for (const r of links) {
+    const ms = r.latencyMs === null ? '' : `  (${r.latencyMs} ms)`;
+    console.log(dim(`  ${(labelOf[r.source] ?? r.source).padEnd(COL_SOURCE)}${r.link}${ms}`));
+  }
 }
 
 async function main() {
@@ -78,12 +97,18 @@ async function main() {
     return;
   }
 
-  if (!detectOnly && !config.abuseipdbApiKey) {
-    console.log(
-      yellow('Note: no AbuseIPDB key found. Copy server/.env.example to server/.env and add your key.\n') +
-        yellow('      Running type detection only.\n'),
-    );
+  if (!detectOnly) {
+    const missing = SOURCES.filter((s) => !config[s.keyName]).map((s) => s.label);
+    if (missing.length === SOURCES.length) {
+      console.log(
+        yellow('Note: no API keys found. Copy server/.env.example to server/.env and add your keys.\n') +
+          yellow('      Running type detection only.\n'),
+      );
+    } else if (missing.length > 0) {
+      console.log(yellow(`Note: no API key for ${missing.join(', ')} - those rows will show [skipped].\n`));
+    }
   }
+  const anyKey = SOURCES.some((s) => config[s.keyName]);
 
   for (const input of iocs) {
     console.log(`${cyan('▶')} ${bold(input)}`);
@@ -100,20 +125,14 @@ async function main() {
     for (const note of ioc.notes) console.log(`${label('Note')}${note}`);
 
     if (ioc.reservedRange) {
-      console.log(`${label('Scope')}${yellow(ioc.reservedRange)} - not sent to threat-intel APIs`);
+      console.log(`${label('Scope')}${yellow(ioc.reservedRange)} - not sent to threat-intel APIs\n`);
+      continue;
     }
 
-    const isPublicIp =
-      (ioc.type === IOC_TYPES.IPV4 || ioc.type === IOC_TYPES.IPV6) && !ioc.reservedRange;
-
-    if (!detectOnly && isPublicIp && config.abuseipdbApiKey) {
-      const result = await checkIp(ioc.value, {
-        apiKey: config.abuseipdbApiKey,
-        timeoutMs: config.requestTimeoutMs,
-      });
-      printAbuseResult(result);
-    } else if (!detectOnly && !isPublicIp && !ioc.reservedRange) {
-      console.log(`${label('AbuseIPDB')}${dim('only checks IP addresses (more sources in Phase 2)')}`);
+    if (!detectOnly && anyKey) {
+      console.log('');
+      const results = await lookupAll(ioc, { keys: config, timeoutMs: config.requestTimeoutMs });
+      printSourceTable(results);
     }
 
     console.log('');

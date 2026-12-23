@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { checkIp, normalizeAbuseIpdb, describeAbuseScore } from '../../src/sources/abuseipdb.js';
+import { checkIp, lookup, normalizeAbuseIpdb, describeAbuseScore } from '../../src/sources/abuseipdb.js';
+import { detectIoc } from '../../src/ioc/detect.js';
 
 const fixture = (name) =>
   JSON.parse(readFileSync(new URL(`../fixtures/abuseipdb/${name}.json`, import.meta.url), 'utf8'));
@@ -109,5 +110,23 @@ describe('checkIp', () => {
     expect(r).toMatchObject({ source: 'abuseipdb', status: 'auth_error', verdict: 'unknown', score: null });
     expect(r.summary).toContain('ABUSEIPDB_API_KEY');
     expect(JSON.stringify(r)).not.toContain('test-key');
+  });
+});
+
+describe('lookup', () => {
+  it('only checks IP addresses', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const r = await lookup(detectIoc('example.com'), { apiKey: 'test-key' });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(r).toMatchObject({ status: 'unsupported', summary: 'AbuseIPDB only checks IP addresses.' });
+  });
+
+  it('never sends a private IP', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const r = await lookup(detectIoc('172.16.0.1'), { apiKey: 'test-key' });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(r.error.code).toBe('PRIVATE_ADDRESS');
   });
 });
