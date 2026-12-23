@@ -158,3 +158,69 @@ describe('defang (for display)', () => {
     expect(defang(input)).toBe(expected);
   });
 });
+
+describe('security headers (helmet)', () => {
+  it('sends a strict CSP that forbids framing, plus nosniff', async () => {
+    const res = await app().http.get('/api/health');
+    const csp = res.headers['content-security-policy'];
+    expect(csp).toContain("default-src 'self'");
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).toContain("object-src 'none'");
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['x-frame-options']).toBe('DENY');
+    expect(res.headers['referrer-policy']).toBe('no-referrer');
+  });
+
+  it('leaves out HSTS and upgrade-insecure-requests outside production', async () => {
+    const res = await app({ production: false }).http.get('/api/health');
+    expect(res.headers['strict-transport-security']).toBeUndefined();
+    expect(res.headers['content-security-policy']).not.toContain('upgrade-insecure-requests');
+  });
+
+  it('turns on HSTS and upgrade-insecure-requests in production', async () => {
+    const res = await app({ production: true }).http.get('/api/health');
+    expect(res.headers['strict-transport-security']).toMatch(/max-age=\d+/);
+    expect(res.headers['content-security-policy']).toContain('upgrade-insecure-requests');
+  });
+
+  it('sends the headers on errors too', async () => {
+    const res = await app().http.get('/api/nope');
+    expect(res.headers['content-security-policy']).toContain("frame-ancestors 'none'");
+  });
+});
+
+describe('rate limit on /api/lookup', () => {
+  it('answers 429 in our JSON shape once the limit is used up', async () => {
+    const { http, sources } = app({ lookupRateLimit: 2 });
+    for (let i = 0; i < 2; i += 1) {
+      const ok = await http.post('/api/lookup').send({ ioc: '8.8.8.8' });
+      expect(ok.status).toBe(200);
+      expect(ok.headers.ratelimit).toBeDefined();
+      expect(ok.headers['ratelimit-policy']).toBeDefined();
+    }
+    const res = await http.post('/api/lookup').send({ ioc: '8.8.8.8' });
+    expect(res.status).toBe(429);
+    expect(res.body.error.code).toBe('RATE_LIMITED');
+    expect(res.body.error.retryAfterSec).toBeGreaterThan(0);
+    expect(Number(res.headers['retry-after'])).toBe(res.body.error.retryAfterSec);
+    expect(res.headers['x-ratelimit-limit']).toBeUndefined();
+    // the blocked request never reached the sources
+    expect(sources[0].lookup).toHaveBeenCalledTimes(2);
+  });
+
+  it('also counts bad requests, so junk cannot flood it either', async () => {
+    const { http } = app({ lookupRateLimit: 1 });
+    expect((await http.post('/api/lookup').send({})).status).toBe(400);
+    expect((await http.post('/api/lookup').send({ ioc: '8.8.8.8' })).status).toBe(429);
+  });
+
+  it('does not limit /api/health', async () => {
+    const { http } = app({ lookupRateLimit: 1 });
+    for (let i = 0; i < 3; i += 1) expect((await http.get('/api/health')).status).toBe(200);
+  });
+
+  it('defaults to 30 lookups per minute', async () => {
+    const res = await app().http.post('/api/lookup').send({ ioc: '8.8.8.8' });
+    expect(res.headers['ratelimit-policy']).toContain('q=30');
+  });
+});
