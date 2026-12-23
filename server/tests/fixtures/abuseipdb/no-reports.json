@@ -1,0 +1,18 @@
+{
+  "data": {
+    "ipAddress": "198.51.100.77",
+    "isPublic": true,
+    "ipVersion": 4,
+    "isWhitelisted": false,
+    "abuseConfidenceScore": 0,
+    "countryCode": "DE",
+    "usageType": "Fixed Line ISP",
+    "isp": "Example ISP",
+    "domain": "example-isp.test",
+    "hostnames": [],
+    "isTor": false,
+    "totalReports": 0,
+    "numDistinctUsers": 0,
+    "lastReportedAt": null
+  }
+}

@@ -9,18 +9,88 @@
 //
 // SECURITY NOTES
 // - The base URL is hard-coded. User input only ever becomes a query
-//   parameter on THIS host, so a user can never make our server call some
-//   other website (that attack is called SSRF).
+//   parameter on THIS host (and lib/http.js refuses any other host), so a
+//   user can never make our server call some other website (SSRF).
 // - The API key goes in a request header, never in the URL, because URLs
 //   often end up in logs.
-// - We never return or log the raw error/response, which could contain the key.
+// - We never return or log the raw response, which could contain the key.
+
+import { fetchJson } from '../lib/http.js';
+import { STATUS, ERROR_CODE, safeError } from '../lib/errors.js';
+import { VERDICT, okResult, notFoundResult, failedResult } from './sourceResult.js';
 
 const CHECK_URL = 'https://api.abuseipdb.com/api/v2/check';
-const SOURCE = 'abuseipdb';
+export const SOURCE = 'abuseipdb';
+const LABEL = 'AbuseIPDB';
 
-/** Build a failure result with a safe, human-readable message. */
-function failure(status, message, extra = {}) {
-  return { source: SOURCE, status, error: { message, ...extra } };
+// Score bands. (The combined score across all sources is built in Phase 3.)
+const SUSPICIOUS_FROM = 25;
+const MALICIOUS_FROM = 75;
+
+/** We build vendor links ourselves from a fixed template - never trust links from an API. */
+export function abuseIpdbLink(ip) {
+  return `https://www.abuseipdb.com/check/${encodeURIComponent(ip)}`;
+}
+
+/**
+ * Turn the confidence score into a verdict and a short line people can read.
+ * A score of 0 can still come with reports (AbuseIPDB whitelists big public
+ * services like 8.8.8.8), so we say WHY it is 0 instead of "no reports".
+ */
+export function describeAbuseScore(score, { isWhitelisted, totalReports }) {
+  if (score === 0) {
+    if (isWhitelisted) return { verdict: VERDICT.CLEAN, summary: '0/100 - whitelisted, low risk' };
+    if (totalReports === 0) return { verdict: VERDICT.CLEAN, summary: '0/100 - no abuse reports' };
+    return { verdict: VERDICT.CLEAN, summary: '0/100 - low risk' };
+  }
+  if (score < SUSPICIOUS_FROM) return { verdict: VERDICT.CLEAN, summary: `${score}/100 - low` };
+  if (score < MALICIOUS_FROM) {
+    return { verdict: VERDICT.SUSPICIOUS, summary: `${score}/100 - medium, worth a closer look` };
+  }
+  return { verdict: VERDICT.MALICIOUS, summary: `${score}/100 - high, likely abusive` };
+}
+
+/**
+ * Turn AbuseIPDB's JSON into a SourceResult. Kept separate from the network
+ * call so tests can feed it saved sample responses.
+ */
+export function normalizeAbuseIpdb(body, { ip, latencyMs = null, quotaRemaining = null }) {
+  const d = body?.data;
+  if (!d || typeof d.abuseConfidenceScore !== 'number') {
+    return failedResult({
+      source: SOURCE,
+      status: STATUS.ERROR,
+      error: safeError(ERROR_CODE.BAD_RESPONSE, `${LABEL} response did not have the expected format.`),
+      link: abuseIpdbLink(ip),
+      latencyMs,
+    });
+  }
+
+  // Keep only the fields we need, with safe defaults.
+  const details = {
+    abuseConfidenceScore: d.abuseConfidenceScore, // 0-100
+    totalReports: d.totalReports ?? 0,
+    distinctReporters: d.numDistinctUsers ?? 0,
+    lastReportedAt: d.lastReportedAt ?? null,
+    isWhitelisted: d.isWhitelisted ?? null,
+    isTor: d.isTor ?? null,
+    countryCode: d.countryCode ?? null,
+    isp: d.isp ?? null,
+    domain: d.domain ?? null,
+    usageType: d.usageType ?? null,
+    quotaRemaining,
+  };
+
+  const { verdict, summary } = describeAbuseScore(details.abuseConfidenceScore, details);
+  return okResult({
+    source: SOURCE,
+    verdict,
+    score: details.abuseConfidenceScore,
+    summary,
+    details,
+    link: abuseIpdbLink(ip),
+    latencyMs,
+  });
 }
 
 /**
@@ -28,15 +98,19 @@ function failure(status, message, extra = {}) {
  *
  * @param {string} ip         a validated, PUBLIC IPv4 or IPv6 address
  * @param {object} options
- * @param {string} options.apiKey
+ * @param {string|null} options.apiKey
  * @param {number} [options.timeoutMs=8000]    give up after this long
  * @param {number} [options.maxAgeInDays=90]   only count reports this recent
- * @returns {Promise<object>} { source, status: 'ok', data: {...} }
- *   or { source, status: 'timeout'|'auth_error'|'rate_limited'|'error'|'network_error', error }
+ * @param {number} [options.retryBaseMs]       passed to fetchJson (tests use 0)
+ * @returns {Promise<import('./sourceResult.js').SourceResult>}
  */
-export async function checkIp(ip, { apiKey, timeoutMs = 8000, maxAgeInDays = 90 }) {
+export async function checkIp(ip, { apiKey, timeoutMs = 8000, maxAgeInDays = 90, retryBaseMs }) {
   if (!apiKey) {
-    return failure('skipped', 'No AbuseIPDB API key configured (set ABUSEIPDB_API_KEY in server/.env).');
+    return failedResult({
+      source: SOURCE,
+      status: STATUS.SKIPPED,
+      error: safeError(ERROR_CODE.NO_API_KEY, `No ${LABEL} API key configured (set ABUSEIPDB_API_KEY in server/.env).`),
+    });
   }
 
   // URL + searchParams safely encodes the value, so special characters
@@ -45,69 +119,25 @@ export async function checkIp(ip, { apiKey, timeoutMs = 8000, maxAgeInDays = 90 
   url.searchParams.set('ipAddress', ip);
   url.searchParams.set('maxAgeInDays', String(maxAgeInDays));
 
-  const startedAt = Date.now();
-  let response;
-  try {
-    response = await fetch(url, {
-      headers: { Key: apiKey, Accept: 'application/json' },
-      signal: AbortSignal.timeout(timeoutMs), // abort if the API is too slow
-      redirect: 'error', // never follow redirects to other hosts
-    });
-  } catch (err) {
-    if (err.name === 'TimeoutError') {
-      return failure('timeout', `AbuseIPDB did not answer within ${timeoutMs} ms.`);
+  const res = await fetchJson(url, {
+    sourceLabel: LABEL,
+    keyEnvName: 'ABUSEIPDB_API_KEY',
+    headers: { Key: apiKey },
+    timeoutMs,
+    retryBaseMs,
+  });
+
+  if (!res.ok) {
+    if (res.status === STATUS.NOT_FOUND) {
+      return notFoundResult({ source: SOURCE, summary: `${LABEL} has no record of this IP.`, link: abuseIpdbLink(ip), latencyMs: res.latencyMs });
     }
-    // DNS failure, no internet, TLS problem, ...
-    return failure('network_error', 'Could not reach AbuseIPDB. Check your internet connection.');
+    return failedResult({ source: SOURCE, status: res.status, error: res.error, link: abuseIpdbLink(ip), latencyMs: res.latencyMs });
   }
 
-  const latencyMs = Date.now() - startedAt;
-
-  // Translate HTTP status codes into statuses the rest of the app understands.
-  if (response.status === 401 || response.status === 403) {
-    return failure('auth_error', 'AbuseIPDB rejected the API key. Check ABUSEIPDB_API_KEY in server/.env.');
-  }
-  if (response.status === 429) {
-    const retryAfterSec = Number(response.headers.get('retry-after')) || null;
-    return failure('rate_limited', 'AbuseIPDB daily quota reached.', { retryAfterSec });
-  }
-  if (!response.ok) {
-    return failure('error', `AbuseIPDB returned HTTP ${response.status}.`);
-  }
-
-  let body;
-  try {
-    body = await response.json();
-  } catch {
-    return failure('error', 'AbuseIPDB returned a response that was not valid JSON.');
-  }
-
-  const d = body?.data;
-  if (!d || typeof d.abuseConfidenceScore !== 'number') {
-    return failure('error', 'AbuseIPDB response did not have the expected format.');
-  }
-
-  // Keep only the fields we need. (Phase 2 will map this into the shared
-  // normalized format used by every source.)
-  return {
-    source: SOURCE,
-    status: 'ok',
-    latencyMs,
-    quotaRemaining: Number(response.headers.get('x-ratelimit-remaining')) || null,
-    data: {
-      ip: d.ipAddress,
-      abuseConfidenceScore: d.abuseConfidenceScore, // 0-100
-      totalReports: d.totalReports ?? 0,
-      distinctReporters: d.numDistinctUsers ?? 0,
-      lastReportedAt: d.lastReportedAt ?? null,
-      isWhitelisted: d.isWhitelisted ?? null,
-      isTor: d.isTor ?? null,
-      countryCode: d.countryCode ?? null,
-      isp: d.isp ?? null,
-      domain: d.domain ?? null,
-      usageType: d.usageType ?? null,
-    },
-    // We build this link ourselves from a fixed template (never trust links from an API).
-    link: `https://www.abuseipdb.com/check/${encodeURIComponent(ip)}`,
-  };
+  const quotaRemaining = Number.parseInt(res.headers.get('x-ratelimit-remaining') ?? '', 10);
+  return normalizeAbuseIpdb(res.data, {
+    ip,
+    latencyMs: res.latencyMs,
+    quotaRemaining: Number.isInteger(quotaRemaining) ? quotaRemaining : null,
+  });
 }

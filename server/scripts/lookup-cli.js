@@ -40,32 +40,18 @@ Examples:
 `);
 }
 
-/**
- * Give a rough reading of the AbuseIPDB score, so a beginner can interpret it.
- * (Real scoring across all sources is built in Phase 3.)
- */
-function describeAbuseScore(score, { isWhitelisted, totalReports }) {
-  if (score === 0) {
-    // A score of 0 can still come with reports (e.g. AbuseIPDB whitelists
-    // big public services), so say why it is 0 instead of "no reports".
-    if (isWhitelisted) return green('0/100 - whitelisted, low risk');
-    if (totalReports === 0) return green('0/100 - no abuse reports');
-    return green('0/100 - low risk');
-  }
-  if (score < 25) return green(`${score}/100 - low`);
-  if (score < 75) return yellow(`${score}/100 - medium, worth a closer look`);
-  return red(`${score}/100 - high, likely abusive`);
-}
+// Colour a source's own verdict. (The combined verdict arrives in Phase 3.)
+const VERDICT_COLOUR = { clean: green, suspicious: yellow, malicious: red, unknown: dim };
 
 function printAbuseResult(result) {
   if (result.status !== 'ok') {
-    const colour = result.status === 'skipped' ? yellow : red;
-    console.log(`${label('AbuseIPDB')}${colour(`[${result.status}]`)} ${result.error.message}`);
+    const colour = result.status === 'skipped' || result.status === 'not_found' ? yellow : red;
+    console.log(`${label('AbuseIPDB')}${colour(`[${result.status}]`)} ${result.summary}`);
     return;
   }
 
-  const d = result.data;
-  console.log(`${label('AbuseIPDB')}${describeAbuseScore(d.abuseConfidenceScore, d)}`);
+  const d = result.details;
+  console.log(`${label('AbuseIPDB')}${(VERDICT_COLOUR[result.verdict] ?? dim)(result.summary)}`);
   console.log(
     `${label('')}${d.totalReports} reports from ${d.distinctReporters} users` +
       (d.lastReportedAt ? `, last on ${d.lastReportedAt.slice(0, 10)}` : ''),
