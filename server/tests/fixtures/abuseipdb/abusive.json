@@ -1,0 +1,18 @@
+{
+  "data": {
+    "ipAddress": "203.0.113.200",
+    "isPublic": true,
+    "ipVersion": 4,
+    "isWhitelisted": false,
+    "abuseConfidenceScore": 100,
+    "countryCode": "NL",
+    "usageType": "Data Center/Web Hosting/Transit",
+    "isp": "Example Hosting B.V.",
+    "domain": "example-hosting.test",
+    "hostnames": [],
+    "isTor": true,
+    "totalReports": 1830,
+    "numDistinctUsers": 412,
+    "lastReportedAt": "2026-12-23T08:01:10+00:00"
+  }
+}

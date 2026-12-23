@@ -1,0 +1,15 @@
+{
+  "data": {
+    "id": "0f115db062b7c0dd030b16878c99dea5c354b49dc37b38eb8846179c7783e9d7",
+    "type": "url",
+    "attributes": {
+      "url": "https://example.com/",
+      "last_final_url": "https://example.com/",
+      "title": "Example Domain",
+      "reputation": 0,
+      "total_votes": { "harmless": 1, "malicious": 0 },
+      "last_analysis_date": 1766450000,
+      "last_analysis_stats": { "malicious": 0, "suspicious": 0, "undetected": 25, "harmless": 69, "timeout": 0 }
+    }
+  }
+}

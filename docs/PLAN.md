@@ -10,8 +10,8 @@ A SOC-analyst-style web application: paste an indicator of compromise (IOC), or 
 | Phase | Status |
 |---|---|
 | 1. IOC type detection + AbuseIPDB lookup in the console | ✅ Done |
-| 2. VirusTotal + OTX, normalized results | ⏳ Next |
-| 3. Express API, scoring, caching, bulk jobs, CSV | ⬜ |
+| 2. VirusTotal + OTX, normalized results | ✅ Done |
+| 3. Express API, scoring, caching, bulk jobs, CSV | ⏳ Next |
 | 4. React UI | ⬜ |
 | 5. Tests, README, screenshots, demo GIF | ⬜ |
 
@@ -413,6 +413,6 @@ The numbers above are illustrative.
 - [x] `server/.env.example` with placeholders
 - [x] `LICENSE` (MIT), `.editorconfig`, `.nvmrc`
 - [x] Root `package.json` with workspaces
-- [ ] Push to GitHub. Enable secret scanning + push protection and Dependabot alerts.
-- [ ] Get free API keys: AbuseIPDB, VirusTotal, OTX
-- [ ] Confirm `git status` never lists `.env`
+- [x] Push to GitHub. Enable secret scanning + push protection and Dependabot alerts.
+- [x] Get free API keys: AbuseIPDB, VirusTotal, OTX
+- [x] Confirm `git status` never lists `.env`

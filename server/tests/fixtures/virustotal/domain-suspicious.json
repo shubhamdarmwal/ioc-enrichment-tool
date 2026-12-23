@@ -1,0 +1,15 @@
+{
+  "data": {
+    "id": "login-example.test",
+    "type": "domain",
+    "attributes": {
+      "registrar": "Example Registrar, Inc.",
+      "creation_date": 1765000000,
+      "categories": { "Vendor A": "phishing", "Vendor B": "phishing", "Vendor C": "newly registered websites" },
+      "reputation": -12,
+      "total_votes": { "harmless": 0, "malicious": 4 },
+      "last_analysis_date": 1766460000,
+      "last_analysis_stats": { "malicious": 2, "suspicious": 1, "undetected": 25, "harmless": 66, "timeout": 0 }
+    }
+  }
+}

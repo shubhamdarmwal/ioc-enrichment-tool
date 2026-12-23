@@ -1,0 +1,7 @@
+{
+  "indicator": "https://quiet-site.test/page",
+  "type": "url",
+  "type_title": "URL",
+  "validation": [],
+  "pulse_info": { "count": 0, "pulses": [], "references": [] }
+}

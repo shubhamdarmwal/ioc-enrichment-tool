@@ -1,0 +1,13 @@
+{
+  "indicator": "cdn.bad-example.test",
+  "type": "hostname",
+  "type_title": "Hostname",
+  "validation": [],
+  "pulse_info": {
+    "count": 8,
+    "pulses": [
+      { "id": "6916d97edb28b2616ffac3ab", "name": "Emotet C2 infrastructure", "created": "2026-11-14T07:25:50.524000", "tags": ["emotet", "c2", "botnet", "loader", "malspam", "extra-tag-dropped"], "adversary": "TA542", "malware_families": [{ "id": "Emotet", "display_name": "Emotet", "target": null }], "attack_ids": [{ "id": "T1071.001", "name": "Web Protocols", "display_name": "T1071.001 - Web Protocols" }, { "id": "T1059", "name": "Command and Scripting Interpreter", "display_name": "T1059 - Command and Scripting Interpreter" }], "TLP": "white" },
+      { "id": "6a01c2e0f5d2a91b3c4d5e6f", "name": "Loader campaign Q4", "created": "2026-12-01T10:00:00.000000", "tags": ["loader"], "adversary": "TA542", "malware_families": [{ "id": "Emotet", "display_name": "Emotet", "target": null }, { "id": "Qakbot", "display_name": "Qakbot", "target": null }], "attack_ids": [{ "id": "T1059", "name": "Command and Scripting Interpreter", "display_name": "T1059 - Command and Scripting Interpreter" }, { "id": "not-an-id", "name": "junk", "display_name": "junk" }], "TLP": "green" }
+    ]
+  }
+}
