@@ -27,6 +27,8 @@ export const ERROR_CODE = Object.freeze({
   UPSTREAM_ERROR: 'UPSTREAM_ERROR', // the API answered with an unexpected HTTP status
   BAD_RESPONSE: 'BAD_RESPONSE', //    the API answered, but not in the format we expect
   HOST_NOT_ALLOWED: 'HOST_NOT_ALLOWED',
+  UNSUPPORTED_TYPE: 'UNSUPPORTED_TYPE', // this source can't check this IOC type
+  PRIVATE_ADDRESS: 'PRIVATE_ADDRESS', //   private/reserved IP, never sent out
 });
 
 /**

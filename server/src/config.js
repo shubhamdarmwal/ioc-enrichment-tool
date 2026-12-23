@@ -33,5 +33,7 @@ function readPositiveInt(name, fallback) {
 // Object.freeze stops any other file from changing config at runtime.
 export const config = Object.freeze({
   abuseipdbApiKey: readApiKey('ABUSEIPDB_API_KEY'),
+  virustotalApiKey: readApiKey('VIRUSTOTAL_API_KEY'),
+  otxApiKey: readApiKey('OTX_API_KEY'),
   requestTimeoutMs: readPositiveInt('REQUEST_TIMEOUT_MS', 8000),
 });
