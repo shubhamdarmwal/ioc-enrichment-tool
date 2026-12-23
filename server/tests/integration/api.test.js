@@ -264,3 +264,52 @@ describe('cache', () => {
     expect(sources[0].lookup).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('throttling', () => {
+  /** Fake sources with the real free-tier limits on VirusTotal and AbuseIPDB. */
+  function limitedSources() {
+    const [vt, ab, otx] = fakeSources();
+    return [{ ...vt, limits: { perMinute: 4, perDay: 500 } }, { ...ab, limits: { perDay: 1000 } }, otx];
+  }
+
+  it('the 5th lookup in a minute gets a clear VirusTotal rate_limited answer instead of hanging', async () => {
+    const sources = limitedSources();
+    const { http } = app({ sources, maxWaitMs: 0 });
+    for (const ip of ['1.1.1.1', '2.2.2.2', '3.3.3.3', '4.4.4.4']) {
+      const r = await http.post('/api/lookup').send({ ioc: ip });
+      expect(r.body.sources[0].status).toBe('ok');
+    }
+    const res = await http.post('/api/lookup').send({ ioc: '5.5.5.5' });
+    expect(res.status).toBe(200);
+    expect(res.body.sources[0]).toMatchObject({ source: 'virustotal', status: 'rate_limited' });
+    expect(res.body.sources[0].summary).toContain('our limit of 4 lookups a minute is used up');
+    expect(res.body.sources[1].status).toBe('ok'); // AbuseIPDB still answered
+    expect(sources[0].lookup).toHaveBeenCalledTimes(4);
+  });
+
+  it('GET /api/sources/status shows limits and use, never keys or IOCs', async () => {
+    const { http } = app({ sources: limitedSources() });
+    await http.post('/api/lookup').send({ ioc: '8.8.8.8' });
+    const res = await http.get('/api/sources/status');
+    expect(res.status).toBe(200);
+    expect(res.body.sources).toEqual([
+      { id: 'virustotal', label: 'VirusTotal', configured: true,
+        throttle: { perMinute: 4, perDay: 500, usedLastMinute: 1, waiting: 0, usedToday: 1, pausedForSec: 0 } },
+      { id: 'abuseipdb', label: 'AbuseIPDB', configured: true,
+        throttle: { perMinute: null, perDay: 1000, usedLastMinute: 1, waiting: 0, usedToday: 1, pausedForSec: 0 } },
+      { id: 'otx', label: 'AlienVault OTX', configured: false, throttle: null },
+    ]);
+    expect(res.text).not.toContain('secret');
+    expect(res.text).not.toContain('8.8.8.8');
+  });
+
+  it('the app builds throttles from the real SOURCES by default', async () => {
+    const res = await request(createApp({ keys: {} })).get('/api/sources/status');
+    expect(res.body.sources.map((s) => s.throttle?.perMinute ?? null)).toEqual([4, null, null]);
+  });
+
+  it('single lookups wait at most 10 seconds by default', async () => {
+    const { LOOKUP_MAX_WAIT_MS } = await import('../../src/routes/lookup.js');
+    expect(LOOKUP_MAX_WAIT_MS).toBe(10_000);
+  });
+});

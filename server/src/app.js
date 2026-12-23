@@ -11,6 +11,9 @@ import { errorHandler } from './middleware/errorHandler.js';
 import { securityHeaders } from './middleware/security.js';
 import { createRateLimiter } from './middleware/rateLimiter.js';
 import { createCache } from './services/cache.js';
+import { createThrottles } from './services/throttle.js';
+import { SOURCES } from './sources/index.js';
+import { sourcesStatusRouter } from './routes/sources.js';
 
 /** The largest request body we accept. One IOC is at most 2048 characters. */
 export const BODY_LIMIT = '50kb';
@@ -24,11 +27,16 @@ export const BODY_LIMIT = '50kb';
  * @param {number} [options.lookupRateLimit]   lookups per IP per minute (default 30)
  * @param {boolean} [options.production]       turns on HSTS (default: NODE_ENV)
  * @param {object|null} [options.cache]        result cache; a new one by default, null turns it off
+ * @param {object|null} [options.throttles]    per-source limiters; built from the sources by default, null turns them off
  */
 export function createApp(options = {}) {
   const app = express();
-  // One cache for the whole app, shared by every request.
-  const routeOptions = { ...options, cache: options.cache === undefined ? createCache() : options.cache };
+  // One cache and one set of throttles for the whole app, shared by every request.
+  const routeOptions = {
+    ...options,
+    cache: options.cache === undefined ? createCache() : options.cache,
+    throttles: options.throttles === undefined ? createThrottles(options.sources ?? SOURCES) : options.throttles,
+  };
 
   // Don't advertise "X-Powered-By: Express": it only helps attackers pick exploits.
   app.disable('x-powered-by');
@@ -44,6 +52,7 @@ export function createApp(options = {}) {
 
   app.use('/api/health', healthRouter(routeOptions));
   app.use('/api/lookup', lookupRouter(routeOptions));
+  app.use('/api/sources/status', sourcesStatusRouter(routeOptions));
 
   app.use(notFound);
   app.use(errorHandler);

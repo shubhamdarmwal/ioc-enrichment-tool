@@ -12,12 +12,19 @@ import { z } from 'zod';
 import { enrich as realEnrich } from '../services/enrich.js';
 import { MAX_INPUT_LENGTH } from '../ioc/patterns.js';
 
+/**
+ * A single lookup waits at most this long for a source's turn (e.g. VirusTotal
+ * after 4 lookups in a minute). Past that, that source answers rate_limited
+ * with a 'try again in N seconds' message, so the page never hangs.
+ */
+export const LOOKUP_MAX_WAIT_MS = 10_000;
+
 /** What a lookup request must look like. Unknown fields are refused. */
 export const lookupSchema = z.strictObject({
   ioc: z.string().trim().min(1, 'ioc must not be empty').max(MAX_INPUT_LENGTH, `ioc must be at most ${MAX_INPUT_LENGTH} characters`),
 });
 
-export function lookupRouter({ enrich = realEnrich, keys, timeoutMs, sources, cache } = {}) {
+export function lookupRouter({ enrich = realEnrich, keys, timeoutMs, sources, cache, throttles, maxWaitMs = LOOKUP_MAX_WAIT_MS } = {}) {
   const router = Router();
 
   router.post('/', async (req, res) => {
@@ -28,7 +35,7 @@ export function lookupRouter({ enrich = realEnrich, keys, timeoutMs, sources, ca
       return res.status(400).json({ error: { code: 'INVALID_REQUEST', message: `Expected { "ioc": "..." }: ${message}` } });
     }
 
-    const outcome = await enrich(parsed.data.ioc, { keys, timeoutMs, sources, cache });
+    const outcome = await enrich(parsed.data.ioc, { keys, timeoutMs, sources, cache, throttles, maxWaitMs });
     if (!outcome.ok) return res.status(422).json({ error: outcome.error });
     return res.json(outcome.result);
   });

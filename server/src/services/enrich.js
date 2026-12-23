@@ -12,7 +12,7 @@ import { scoreResults } from '../scoring/score.js';
 
 /**
  * @param {string} input   what the user typed (may be defanged)
- * @param {object} [options]  passed to lookupAll(): keys, timeoutMs, retryBaseMs, sources, cache
+ * @param {object} [options]  passed to lookupAll(): keys, timeoutMs, retryBaseMs, sources, cache, throttles, maxWaitMs
  * @returns {Promise<
  *   { ok: false, error: { code: 'INVALID_IOC', message: string } } |
  *   { ok: true, result: object }

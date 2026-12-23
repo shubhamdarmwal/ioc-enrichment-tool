@@ -229,3 +229,96 @@ describe('lookupAll with a cache', async () => {
     expect(cache.stats().size).toBe(0);
   });
 });
+
+describe('lookupAll with throttles', async () => {
+  const { createThrottle } = await import('../../src/services/throttle.js');
+  const { failedResult } = await import('../../src/sources/sourceResult.js');
+  const { STATUS } = await import('../../src/lib/errors.js');
+
+  const limited = (id, limits, impl) => ({ ...fakeSource(id, ['ipv4'], impl), limits });
+  const keys = { vtKey: 'k', abKey: 'k' };
+
+  it('keeps the published free-tier limits on the real sources', () => {
+    expect(Object.fromEntries(SOURCES.map((s) => [s.id, s.limits ?? null]))).toEqual({
+      virustotal: { perMinute: 4, perDay: 500 },
+      abuseipdb: { perDay: 1000 },
+      otx: null,
+    });
+  });
+
+  it('answers rate_limited, without calling the source, when the wait is too long', async () => {
+    const vt = limited('vt', { perMinute: 1 });
+    const throttles = { vt: createThrottle({ perMinute: 1 }) };
+    await lookupAll(ioc('8.8.8.8'), { sources: [vt], keys, throttles, maxWaitMs: 0 });
+    const [second] = await lookupAll(ioc('1.1.1.1'), { sources: [vt], keys, throttles, maxWaitMs: 0 });
+    expect(second).toMatchObject({ source: 'vt', status: STATUS.RATE_LIMITED, verdict: 'unknown' });
+    expect(second.error).toMatchObject({ code: 'RATE_LIMITED', throttled: 'per_minute' });
+    expect(second.error.retryAfterSec).toBeGreaterThan(0);
+    expect(second.summary).toMatch(/^VT: our limit of 1 lookups a minute is used up\. Try again in \d+ seconds\.$/);
+    expect(vt.lookup).toHaveBeenCalledTimes(1);
+  });
+
+  it('only the throttled source is held back; the others still answer', async () => {
+    const vt = limited('vt', { perMinute: 1 });
+    const ab = fakeSource('ab', ['ipv4']);
+    const throttles = { vt: createThrottle({ perMinute: 1 }) };
+    await lookupAll(ioc('8.8.8.8'), { sources: [vt, ab], keys, throttles, maxWaitMs: 0 });
+    const results = await lookupAll(ioc('1.1.1.1'), { sources: [vt, ab], keys, throttles, maxWaitMs: 0 });
+    expect(results.map((r) => r.status)).toEqual(['rate_limited', 'ok']);
+  });
+
+  it('says when the daily limit resets', async () => {
+    const vt = limited('vt', { perDay: 1 });
+    const throttles = { vt: createThrottle({ perDay: 1 }) };
+    await lookupAll(ioc('8.8.8.8'), { sources: [vt], keys, throttles });
+    const [r] = await lookupAll(ioc('1.1.1.1'), { sources: [vt], keys, throttles });
+    expect(r.summary).toBe("VT: today's limit of 1 lookups is used up. It resets at midnight UTC.");
+  });
+
+  it('pauses the source after a 429, using its Retry-After', async () => {
+    const vt = limited('vt', { perMinute: 4 }, async () =>
+      failedResult({ source: 'vt', status: STATUS.RATE_LIMITED, error: { code: 'RATE_LIMITED', message: 'x', retryAfterSec: 30 } }));
+    const throttles = { vt: createThrottle({ perMinute: 4 }) };
+    await lookupAll(ioc('8.8.8.8'), { sources: [vt], keys, throttles });
+    expect(throttles.vt.status().pausedForSec).toBe(30);
+    const [r] = await lookupAll(ioc('1.1.1.1'), { sources: [vt], keys, throttles, maxWaitMs: 0 });
+    expect(r.error.throttled).toBe('paused');
+    expect(vt.lookup).toHaveBeenCalledTimes(1);
+  });
+
+  it('pauses 60 s when a 429 gives no Retry-After', async () => {
+    const vt = limited('vt', { perMinute: 4 }, async () =>
+      failedResult({ source: 'vt', status: STATUS.RATE_LIMITED, error: { code: 'RATE_LIMITED', message: 'x', retryAfterSec: null } }));
+    const throttles = { vt: createThrottle({ perMinute: 4 }) };
+    await lookupAll(ioc('8.8.8.8'), { sources: [vt], keys, throttles });
+    expect(throttles.vt.status().pausedForSec).toBe(60);
+  });
+
+  it('a cache hit does not use up a slot', async () => {
+    const { createCache } = await import('../../src/services/cache.js');
+    const vt = limited('vt', { perMinute: 1 });
+    const throttles = { vt: createThrottle({ perMinute: 1 }) };
+    const cache = createCache();
+    await lookupAll(ioc('8.8.8.8'), { sources: [vt], keys, throttles, cache, maxWaitMs: 0 });
+    const [again] = await lookupAll(ioc('8.8.8.8'), { sources: [vt], keys, throttles, cache, maxWaitMs: 0 });
+    expect(again).toMatchObject({ status: 'ok', cached: true });
+    expect(throttles.vt.status().usedLastMinute).toBe(1);
+  });
+
+  it('a source without an API key does not use up a slot', async () => {
+    const vt = limited('vt', { perMinute: 1 });
+    const throttles = { vt: createThrottle({ perMinute: 1 }) };
+    await lookupAll(ioc('8.8.8.8'), { sources: [vt], keys: {}, throttles });
+    expect(throttles.vt.status().usedLastMinute).toBe(0);
+  });
+
+  it('a throttled answer is not cached', async () => {
+    const { createCache } = await import('../../src/services/cache.js');
+    const vt = limited('vt', { perMinute: 1 });
+    const throttles = { vt: createThrottle({ perMinute: 1 }) };
+    const cache = createCache();
+    await lookupAll(ioc('8.8.8.8'), { sources: [vt], keys, throttles, cache });
+    await lookupAll(ioc('1.1.1.1'), { sources: [vt], keys, throttles, cache, maxWaitMs: 0 });
+    expect(cache.get('vt:ipv4:1.1.1.1')).toBeUndefined();
+  });
+});
