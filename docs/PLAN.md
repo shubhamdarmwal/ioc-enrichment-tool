@@ -10,8 +10,8 @@ A SOC-analyst-style web application: paste an indicator of compromise (IOC), or 
 | Phase | Status |
 |---|---|
 | 1. IOC type detection + AbuseIPDB lookup in the console | ✅ Done |
-| 2. VirusTotal + OTX, normalized results | ⏳ In progress |
-| 3. Express API, scoring, caching, bulk jobs, CSV | ⬜ |
+| 2. VirusTotal + OTX, normalized results | ✅ Done |
+| 3. Express API, scoring, caching, bulk jobs, CSV | ⏳ Next |
 | 4. React UI | ⬜ |
 | 5. Tests, README, screenshots, demo GIF | ⬜ |
 
