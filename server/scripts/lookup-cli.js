@@ -44,8 +44,14 @@ Examples:
  * Give a rough reading of the AbuseIPDB score, so a beginner can interpret it.
  * (Real scoring across all sources is built in Phase 3.)
  */
-function describeAbuseScore(score) {
-  if (score === 0) return green('0/100 - no recent abuse reports');
+function describeAbuseScore(score, { isWhitelisted, totalReports }) {
+  if (score === 0) {
+    // A score of 0 can still come with reports (e.g. AbuseIPDB whitelists
+    // big public services), so say why it is 0 instead of "no reports".
+    if (isWhitelisted) return green('0/100 - whitelisted, low risk');
+    if (totalReports === 0) return green('0/100 - no abuse reports');
+    return green('0/100 - low risk');
+  }
   if (score < 25) return green(`${score}/100 - low`);
   if (score < 75) return yellow(`${score}/100 - medium, worth a closer look`);
   return red(`${score}/100 - high, likely abusive`);
@@ -59,7 +65,7 @@ function printAbuseResult(result) {
   }
 
   const d = result.data;
-  console.log(`${label('AbuseIPDB')}${describeAbuseScore(d.abuseConfidenceScore)}`);
+  console.log(`${label('AbuseIPDB')}${describeAbuseScore(d.abuseConfidenceScore, d)}`);
   console.log(
     `${label('')}${d.totalReports} reports from ${d.distinctReporters} users` +
       (d.lastReportedAt ? `, last on ${d.lastReportedAt.slice(0, 10)}` : ''),
