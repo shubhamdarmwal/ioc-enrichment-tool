@@ -1,0 +1,28 @@
+# Dependencies (re-created by `npm install`, never committed)
+node_modules/
+
+# Secrets: real API keys live here. NEVER commit these.
+.env
+.env.*
+# ...but DO commit the template that shows which variables are needed.
+!.env.example
+
+# Personal study notes (phase reviews, learnings) - kept local only
+private/
+
+# Build output and test coverage reports
+dist/
+build/
+coverage/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+.idea/
+
+# personal task list (never commit)
+/private/

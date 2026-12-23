@@ -1,0 +1,37 @@
+// config.js - the ONE place where the app reads environment variables.
+//
+// Why one place? If every file read process.env directly, it would be hard to
+// see which secrets the app needs, and easy to log one by accident.
+
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+// Load server/.env (if it exists) into process.env.
+// process.loadEnvFile is built into Node 20.12+, so we don't need the "dotenv" package.
+const ENV_PATH = fileURLToPath(new URL('../.env', import.meta.url));
+if (existsSync(ENV_PATH)) {
+  process.loadEnvFile(ENV_PATH);
+}
+
+/**
+ * Read an API key from the environment.
+ * Returns null when the key is missing or still the placeholder from .env.example,
+ * so the rest of the app can simply check `if (!key)`.
+ */
+function readApiKey(name) {
+  const value = process.env[name]?.trim();
+  if (!value || value.startsWith('your_')) return null;
+  return value;
+}
+
+/** Read a positive whole number, or fall back to a default. */
+function readPositiveInt(name, fallback) {
+  const parsed = Number.parseInt(process.env[name] ?? '', 10);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+// Object.freeze stops any other file from changing config at runtime.
+export const config = Object.freeze({
+  abuseipdbApiKey: readApiKey('ABUSEIPDB_API_KEY'),
+  requestTimeoutMs: readPositiveInt('REQUEST_TIMEOUT_MS', 8000),
+});
