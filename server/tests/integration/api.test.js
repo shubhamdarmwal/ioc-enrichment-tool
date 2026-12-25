@@ -399,6 +399,39 @@ describe('bulk jobs', () => {
     expect(res.body.error.code).toBe('JOB_NOT_FOUND');
   });
 
+  it('exports a job as a safe CSV download', async () => {
+    const { http } = app();
+    const res = await http.post('/api/jobs').send({ input: '8.8.8.8\n=1+1' });
+    await waitForJob(http, res.body.jobId);
+
+    const csv = await http.get(`/api/jobs/${res.body.jobId}/export.csv`).buffer(true).parse((r, cb) => {
+      let text = '';
+      r.setEncoding('utf8');
+      r.on('data', (chunk) => (text += chunk));
+      r.on('end', () => cb(null, text));
+    });
+    expect(csv.status).toBe(200);
+    expect(csv.headers['content-type']).toBe('text/csv; charset=utf-8');
+    expect(csv.headers['content-disposition']).toBe(`attachment; filename="ioc-job-${res.body.jobId.slice(0, 8)}.csv"`);
+    expect(csv.headers['cache-control']).toBe('no-store');
+
+    const lines = csv.body.replace(/^\uFEFF/, '').trimEnd().split('\r\n');
+    expect(lines[0]).toBe(
+      '"input","ioc","ioc_defanged","type","row_status","verdict","risk_score","confidence",' +
+        '"virustotal_status","virustotal_score","abuseipdb_status","abuseipdb_score","otx_status","otx_score",' +
+        '"reasons","error","checked_at"',
+    );
+    expect(lines[1]).toMatch(/^"8\.8\.8\.8","8\.8\.8\.8","8\[\.\]8\[\.\]8\[\.\]8","ipv4","done","clean","0","high",/);
+    expect(lines[2].startsWith(`"'=1+1",`)).toBe(true);
+    expect(csv.body).not.toContain('secret');
+  });
+
+  it('answers 404 in JSON for the CSV of an unknown job', async () => {
+    const res = await app().http.get('/api/jobs/00000000-0000-4000-8000-000000000000/export.csv');
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('JOB_NOT_FOUND');
+  });
+
   it('limits starting jobs to 5 a minute per IP, but never limits polling', async () => {
     const { http } = app({ jobsRateLimit: 2 });
     const first = await http.post('/api/jobs').send({ input: '8.8.8.8' });
