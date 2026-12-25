@@ -1,0 +1,18 @@
+# dependabot.yml - once a month, Dependabot opens pull requests for newer
+# versions of our npm packages and GitHub Actions. CI tests each one.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    groups:
+      # minor and patch updates together, so it's one PR instead of many
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

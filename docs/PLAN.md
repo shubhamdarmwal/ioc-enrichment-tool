@@ -13,7 +13,7 @@ A SOC-analyst-style web application: paste an indicator of compromise (IOC), or 
 | 2. VirusTotal + OTX, normalized results | ✅ Done |
 | 3. Express API, scoring, caching, bulk jobs, CSV | ✅ Done |
 | 4. React UI | ✅ Done |
-| 5. Tests, README, screenshots, demo GIF | ⏳ Next |
+| 5. Tests, README, screenshots, demo GIF | ✅ Done |
 
 ## Default decisions
 
@@ -297,6 +297,8 @@ The numbers above are illustrative.
 **`/api/detect`** answers `200 { valid: false, reason }` for text that isn't an IOC, because the UI calls it while the user types.
 
 **UI details (decided in Phase 4):** one text box for single and bulk input (the button switches to "Start bulk job (N IOCs)"). Live detection calls `/api/detect` after a 300 ms pause. Bulk progress is checked every 2 s until the job is done or the page closes. A clicked bulk row opens the same verdict card as a single lookup. A line under the input shows each source's limits from `/api/sources/status` ("VirusTotal busy"). The theme follows the system's light or dark setting. Frontend tests use Vitest + React Testing Library + jsdom. No lookup history is stored in the browser. After `npm run build`, Express serves `client/dist` with an `index.html` fallback for non-`/api` paths.
+
+**Polish details (decided in Phase 5):** CI (GitHub Actions) runs `npm ci`, tests with coverage and the page build on Node 22 and 24, with read-only permissions and actions pinned to commits. Dependabot proposes npm and Actions updates monthly. Coverage minimums: 95% (server) and 90% (page) lines. Docs are split into `architecture.md`, `scoring.md`, `api.md` and `security.md`; the demo indicators stay in the README. Screenshots and the demo GIF are recorded from headless Edge with real lookups, in dark theme. Node minimum: 22.22.2 or 24.15 (jsdom).
 
 ---
 
