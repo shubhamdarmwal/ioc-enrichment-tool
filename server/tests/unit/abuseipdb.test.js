@@ -63,14 +63,16 @@ describe('normalizeAbuseIpdb', () => {
 
 describe('describeAbuseScore', () => {
   it.each([
-    [0, { isWhitelisted: false, totalReports: 3 }, 'clean', '0/100 - low risk'],
-    [10, {}, 'clean', '10/100 - low'],
-    [24, {}, 'clean', '24/100 - low'],
-    [25, {}, 'suspicious', '25/100 - medium, worth a closer look'],
-    [74, {}, 'suspicious', '74/100 - medium, worth a closer look'],
-    [75, {}, 'malicious', '75/100 - high, likely abusive'],
-  ])('score %i -> %s', (score, extra, verdict, summary) => {
-    expect(describeAbuseScore(score, extra)).toEqual({ verdict, summary });
+    [0, { isWhitelisted: false, totalReports: 3 }, 'clean', 0, '0/100 - low risk'],
+    [10, {}, 'clean', 10, '10/100 - low'],
+    [24, {}, 'clean', 24, '24/100 - low'],
+    [25, {}, 'suspicious', 25, '25/100 - medium, worth a closer look'],
+    [59, {}, 'suspicious', 59, '59/100 - medium, worth a closer look'],
+    [60, {}, 'malicious', 60, '60/100 - high, likely abusive'],
+    [100, {}, 'malicious', 100, '100/100 - high, likely abusive'],
+    [40, { isWhitelisted: true }, 'clean', 0, '40/100, but whitelisted by AbuseIPDB'],
+  ])('confidence %i (%j) -> %s, sub-score %i', (confidence, extra, verdict, score, summary) => {
+    expect(describeAbuseScore(confidence, extra)).toEqual({ verdict, score, summary });
   });
 });
 

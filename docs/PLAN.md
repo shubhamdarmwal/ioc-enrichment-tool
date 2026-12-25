@@ -11,8 +11,8 @@ A SOC-analyst-style web application: paste an indicator of compromise (IOC), or 
 |---|---|
 | 1. IOC type detection + AbuseIPDB lookup in the console | ✅ Done |
 | 2. VirusTotal + OTX, normalized results | ✅ Done |
-| 3. Express API, scoring, caching, bulk jobs, CSV | ⏳ Next |
-| 4. React UI | ⬜ |
+| 3. Express API, scoring, caching, bulk jobs, CSV | ✅ Done |
+| 4. React UI | ⏳ Next |
 | 5. Tests, README, screenshots, demo GIF | ⬜ |
 
 ## Default decisions
@@ -250,7 +250,8 @@ The numbers above are illustrative.
 | | `not_found` | no data (not clean!) |
 | AbuseIPDB | `abuseConfidenceScore` | used directly |
 | | whitelisted | 0 |
-| OTX | 0 / 1–2 / 3–9 / 10+ pulses | 0 / 30 / 60 / 80 |
+| OTX | 0 pulses | no data (not clean!): OTX answers "0 pulses" for anything it has never heard of |
+| | 1–2 / 3–9 / 10+ pulses | 30 / 60 / 80 |
 | | whitelisted (validation entries) | 0 |
 
 **Weights:** VirusTotal 0.5, AbuseIPDB 0.3, OTX 0.2, re-normalized over the sources with data. OTX gets the lowest weight because benign infrastructure like `8.8.8.8` appears in many community pulses.
@@ -258,19 +259,20 @@ The numbers above are illustrative.
 **Overrides:**
 - VT 10+ malicious → at least Malicious.
 - 2+ sources in the malicious band → Malicious.
-- Whitelisted and VT 0 → at most Suspicious.
+- Whitelisted and VT 0 → at most Suspicious. Applied first, so the two raises above win over an allow-list. Its reason is only added when it actually lowers the score.
 
 | Score | Verdict |
 |---|---|
 | 0–24 | Clean |
 | 25–59 | Suspicious |
 | 60–100 | Malicious |
-| no source returned data | Unknown |
+| no source returned data | Unknown (confidence: none) |
 
 **Confidence:**
 - High: 2+ sources with data that agree.
 - Medium: 2+ sources that disagree.
 - Low: 1 source.
+- A source that should have answered but didn't (timeout, bad key, quota, no key) lowers confidence one step.
 
 **Explainability:** the UI shows a "Why?" list built from `reasons[]` plus a per-source table with sub-score, weight, summary and a link to the vendor's page.
 
@@ -290,6 +292,10 @@ The numbers above are illustrative.
 
 **Bulk design: job + polling.** The alternatives were synchronous (it times out) and Server-Sent Events (more moving parts). Jobs live in memory and expire after 1 hour.
 
+**Bulk job details (decided in Phase 3):** input is one block of text (`{ "input": "..." }`) split on newlines, commas and spaces. Duplicates are dropped after refanging; entries that aren't IOCs are listed as `invalid` while the rest run. Up to 3 lookups run at a time per job, sharing the cache and throttles with single lookups. Job ids are random UUIDs. At most 3 jobs run at once (`429` otherwise) and at most 50 are kept. `estimatedSeconds` counts the VirusTotal lookups still needed (not cached) at 4 a minute.
+
+**`/api/detect`** answers `200 { valid: false, reason }` for text that isn't an IOC, because the UI calls it while the user types.
+
 ---
 
 ## 7. Application security
@@ -299,7 +305,7 @@ The numbers above are illustrative.
 | Malformed / huge input | `express.json({ limit: '50kb' })`, zod schemas, IOC ≤ 2048 chars, bulk ≤ 50 |
 | SSRF | Never fetch user URLs. Only hard-coded API hosts are contacted. IOCs are encoded into those requests. Use VT **GET `/urls/{id}`** lookups, never POST `/urls` scans. Private IPs are never forwarded. `redirect: 'error'`. |
 | API key leakage | Keys only in `server/.env`. **Never use a `VITE_` prefix** (Vite exposes those to the browser). Keys go in headers, not URLs. Logger redaction. Upstream errors are never returned raw. Push protection enabled. |
-| Quota abuse | `express-rate-limit`: lookup 30/min, jobs 5/min per IP |
+| Quota abuse | `express-rate-limit`: lookup 30/min, jobs 5/min, detect 120/min per IP |
 | Headers | helmet (strict CSP, nosniff, `frame-ancestors 'none'`, HSTS in prod), no `x-powered-by` |
 | CORS | Same origin (Vite proxy in dev, Express serves the build in prod); otherwise a single allowed origin |
 | XSS from third-party data | React escaping only, no `dangerouslySetInnerHTML`. Vendor links are built from our own templates. `https://` only. `rel="noopener noreferrer"`. |

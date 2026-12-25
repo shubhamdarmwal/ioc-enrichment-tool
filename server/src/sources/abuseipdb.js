@@ -19,14 +19,14 @@ import { fetchJson } from '../lib/http.js';
 import { STATUS, ERROR_CODE, safeError } from '../lib/errors.js';
 import { IOC_TYPES } from '../ioc/detect.js';
 import { VERDICT, okResult, notFoundResult, failedResult } from './sourceResult.js';
+import { abuseipdbSubScore, verdictForScore } from '../scoring/score.js';
 
 const CHECK_URL = 'https://api.abuseipdb.com/api/v2/check';
 export const SOURCE = 'abuseipdb';
 const LABEL = 'AbuseIPDB';
 
-// Score bands. (The combined score across all sources is built in Phase 3.)
-const SUSPICIOUS_FROM = 25;
-const MALICIOUS_FROM = 75;
+// The score in this source's row is its sub-score from scoring/score.js:
+// the confidence score as-is, or 0 when AbuseIPDB whitelists the IP.
 
 /** We build vendor links ourselves from a fixed template - never trust links from an API. */
 export function abuseIpdbLink(ip) {
@@ -34,21 +34,28 @@ export function abuseIpdbLink(ip) {
 }
 
 /**
- * Turn the confidence score into a verdict and a short line people can read.
- * A score of 0 can still come with reports (AbuseIPDB whitelists big public
- * services like 8.8.8.8), so we say WHY it is 0 instead of "no reports".
+ * Turn the confidence score into a sub-score, a verdict and a short line
+ * people can read. A score of 0 can still come with reports (AbuseIPDB
+ * whitelists big public services like 8.8.8.8), so we say WHY it is 0
+ * instead of "no reports".
+ * @returns {{ verdict: string, score: number, summary: string }}
  */
-export function describeAbuseScore(score, { isWhitelisted, totalReports }) {
-  if (score === 0) {
-    if (isWhitelisted) return { verdict: VERDICT.CLEAN, summary: '0/100 - whitelisted, low risk' };
-    if (totalReports === 0) return { verdict: VERDICT.CLEAN, summary: '0/100 - no abuse reports' };
-    return { verdict: VERDICT.CLEAN, summary: '0/100 - low risk' };
+export function describeAbuseScore(confidence, { isWhitelisted, totalReports }) {
+  const score = abuseipdbSubScore({ abuseConfidenceScore: confidence, isWhitelisted });
+  const verdict = verdictForScore(score);
+  let summary;
+  if (isWhitelisted) {
+    summary = confidence === 0 ? '0/100 - whitelisted, low risk' : `${confidence}/100, but whitelisted by AbuseIPDB`;
+  } else if (confidence === 0) {
+    summary = totalReports === 0 ? '0/100 - no abuse reports' : '0/100 - low risk';
+  } else if (verdict === VERDICT.CLEAN) {
+    summary = `${confidence}/100 - low`;
+  } else if (verdict === VERDICT.SUSPICIOUS) {
+    summary = `${confidence}/100 - medium, worth a closer look`;
+  } else {
+    summary = `${confidence}/100 - high, likely abusive`;
   }
-  if (score < SUSPICIOUS_FROM) return { verdict: VERDICT.CLEAN, summary: `${score}/100 - low` };
-  if (score < MALICIOUS_FROM) {
-    return { verdict: VERDICT.SUSPICIOUS, summary: `${score}/100 - medium, worth a closer look` };
-  }
-  return { verdict: VERDICT.MALICIOUS, summary: `${score}/100 - high, likely abusive` };
+  return { verdict, score, summary };
 }
 
 /**
@@ -82,11 +89,11 @@ export function normalizeAbuseIpdb(body, { ip, latencyMs = null, quotaRemaining 
     quotaRemaining,
   };
 
-  const { verdict, summary } = describeAbuseScore(details.abuseConfidenceScore, details);
+  const { verdict, score, summary } = describeAbuseScore(details.abuseConfidenceScore, details);
   return okResult({
     source: SOURCE,
     verdict,
-    score: details.abuseConfidenceScore,
+    score,
     summary,
     details,
     link: abuseIpdbLink(ip),

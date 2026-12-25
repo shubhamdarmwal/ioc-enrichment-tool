@@ -10,12 +10,14 @@
 // supports that type (VirusTotal, AbuseIPDB, AlienVault OTX) at the same
 // time, and prints one row per source. A source that fails (bad key,
 // timeout, quota) shows its problem in its row; the others still answer.
-// The combined verdict across sources arrives in Phase 3.
+// Under the table it prints the combined verdict, risk score, confidence and
+// the reasons behind them (scoring/score.js).
 
 import { styleText } from 'node:util';
 import { config } from '../src/config.js';
 import { detectIoc } from '../src/ioc/detect.js';
 import { SOURCES, lookupAll } from '../src/sources/index.js';
+import { scoreResults } from '../src/scoring/score.js';
 
 // styleText adds terminal colours (and automatically skips them when output
 // is not a terminal or NO_COLOR is set).
@@ -86,6 +88,14 @@ function printSourceTable(results) {
   }
 }
 
+function printVerdict(scored) {
+  const colour = VERDICT_COLOUR[scored.verdict] ?? dim;
+  const risk = scored.riskScore === null ? 'no score' : `risk ${scored.riskScore}/100`;
+  console.log(`\n${label('Verdict')}${bold(colour(scored.verdict.toUpperCase()))}  ${risk}, confidence ${scored.confidence}`);
+  console.log(dim('Why:'));
+  for (const reason of scored.reasons) console.log(dim(`  - ${reason}`));
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const detectOnly = args.includes('--detect-only');
@@ -133,6 +143,7 @@ async function main() {
       console.log('');
       const results = await lookupAll(ioc, { keys: config, timeoutMs: config.requestTimeoutMs });
       printSourceTable(results);
+      printVerdict(scoreResults(results));
     }
 
     console.log('');
