@@ -59,6 +59,16 @@ export function createCache({ maxEntries = CACHE_MAX_ENTRIES, now = Date.now } =
       return structuredClone(entry.value);
     },
 
+    /**
+     * Is a fresh value stored? Unlike get(), this does not count as a hit or
+     * a miss and does not mark the entry as used. Bulk jobs use it to guess
+     * how long a job will take.
+     */
+    has(key) {
+      const entry = entries.get(key);
+      return Boolean(entry && entry.expiresAt > now());
+    },
+
     set(key, value, ttlMs) {
       if (!(ttlMs > 0)) return;
       entries.delete(key);

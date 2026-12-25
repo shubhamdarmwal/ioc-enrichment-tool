@@ -14,6 +14,11 @@ import { createCache } from './services/cache.js';
 import { createThrottles } from './services/throttle.js';
 import { SOURCES } from './sources/index.js';
 import { sourcesStatusRouter } from './routes/sources.js';
+import { jobsRouter } from './routes/jobs.js';
+import { createJobStore } from './services/jobs.js';
+
+/** New bulk jobs allowed per IP per minute (PLAN section 7). Polling is not limited. */
+export const JOBS_LIMIT_PER_MINUTE = 5;
 
 /** The largest request body we accept. One IOC is at most 2048 characters. */
 export const BODY_LIMIT = '50kb';
@@ -28,6 +33,8 @@ export const BODY_LIMIT = '50kb';
  * @param {boolean} [options.production]       turns on HSTS (default: NODE_ENV)
  * @param {object|null} [options.cache]        result cache; a new one by default, null turns it off
  * @param {object|null} [options.throttles]    per-source limiters; built from the sources by default, null turns them off
+ * @param {number} [options.jobsRateLimit]     new bulk jobs per IP per minute (default 5)
+ * @param {object} [options.jobs]              bulk job store; a new one by default
  */
 export function createApp(options = {}) {
   const app = express();
@@ -37,6 +44,20 @@ export function createApp(options = {}) {
     cache: options.cache === undefined ? createCache() : options.cache,
     throttles: options.throttles === undefined ? createThrottles(options.sources ?? SOURCES) : options.throttles,
   };
+  // Bulk jobs use the same cache and throttles as single lookups, so a job
+  // and a single lookup never both spend VirusTotal's 4 a minute.
+  routeOptions.jobs =
+    options.jobs ??
+    createJobStore({
+      enrich: options.enrich,
+      lookupOptions: {
+        keys: options.keys,
+        timeoutMs: options.timeoutMs,
+        sources: options.sources ?? SOURCES,
+        cache: routeOptions.cache,
+        throttles: routeOptions.throttles,
+      },
+    });
 
   // Don't advertise "X-Powered-By: Express": it only helps attackers pick exploits.
   app.disable('x-powered-by');
@@ -46,6 +67,8 @@ export function createApp(options = {}) {
 
   // Rate limit lookups before we even parse the body.
   app.use('/api/lookup', createRateLimiter({ limit: options.lookupRateLimit }));
+  // Only STARTING a job is limited; the page polls GET /api/jobs/:id often.
+  app.post('/api/jobs', createRateLimiter({ limit: options.jobsRateLimit ?? JOBS_LIMIT_PER_MINUTE }));
 
   // Parse JSON bodies, refusing anything over the limit.
   app.use(express.json({ limit: BODY_LIMIT }));
@@ -53,6 +76,7 @@ export function createApp(options = {}) {
   app.use('/api/health', healthRouter(routeOptions));
   app.use('/api/lookup', lookupRouter(routeOptions));
   app.use('/api/sources/status', sourcesStatusRouter(routeOptions));
+  app.use('/api/jobs', jobsRouter(routeOptions));
 
   app.use(notFound);
   app.use(errorHandler);

@@ -313,3 +313,101 @@ describe('throttling', () => {
     expect(LOOKUP_MAX_WAIT_MS).toBe(10_000);
   });
 });
+
+describe('bulk jobs', () => {
+  /** Poll GET /api/jobs/:id until the job is done, like the web page will. */
+  async function waitForJob(http, jobId) {
+    for (let i = 0; i < 50; i += 1) {
+      const res = await http.get(`/api/jobs/${jobId}`);
+      if (res.body.status === 'done') return res;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    throw new Error('job did not finish');
+  }
+
+  it('starts a job (202), then polling returns every result in the pasted order', async () => {
+    const { http } = app();
+    const res = await http.post('/api/jobs').send({ input: '8[.]8[.]8[.]8\nnot-an-ioc, 8.8.8.8\nevil.com' });
+
+    expect(res.status).toBe(202);
+    expect(res.body).toMatchObject({ status: 'running', total: 3, invalid: 1, duplicatesRemoved: 1 });
+    expect(typeof res.body.estimatedSeconds).toBe('number');
+    expect(res.headers.location).toBe(`/api/jobs/${res.body.jobId}`);
+
+    const done = await waitForJob(http, res.body.jobId);
+    expect(done.status).toBe(200);
+    expect(done.headers['cache-control']).toBe('no-store');
+    expect(done.body.items.map((i) => [i.input, i.status])).toEqual([
+      ['8[.]8[.]8[.]8', 'done'],
+      ['not-an-ioc', 'invalid'],
+      ['evil.com', 'done'],
+    ]);
+    // each result has the same shape as POST /api/lookup
+    expect(done.body.items[0].result).toMatchObject({ ioc: { value: '8.8.8.8', type: 'ipv4' }, verdict: 'clean' });
+    expect(done.text).not.toContain('secret');
+  });
+
+  it('shares the cache with single lookups', async () => {
+    const { http, sources } = app();
+    const res = await http.post('/api/jobs').send({ input: '8.8.8.8' });
+    await waitForJob(http, res.body.jobId);
+
+    const single = await http.post('/api/lookup').send({ ioc: '8.8.8.8' });
+    expect(single.body.sources.map((s) => s.cached)).toEqual([true, true, true]);
+    expect(sources[0].lookup).toHaveBeenCalledTimes(1);
+  });
+
+  it('estimates a minute per 4 VirusTotal lookups', async () => {
+    const [vt, ab, otx] = fakeSources();
+    const { http } = app({ sources: [{ ...vt, limits: { perMinute: 4 } }, ab, otx] });
+    const hashes = Array.from({ length: 9 }, (_, i) => String(i).repeat(32)).join('\n');
+    const res = await http.post('/api/jobs').send({ input: hashes });
+    expect(res.body.estimatedSeconds).toBe(180);
+  });
+
+  it('answers 400 for a wrong body or more than 50 IOCs', async () => {
+    const { http } = app();
+    expect((await http.post('/api/jobs').send({ ioc: '8.8.8.8' })).status).toBe(400);
+    expect((await http.post('/api/jobs').send({ input: '   ' })).status).toBe(400);
+
+    const many = Array.from({ length: 51 }, (_, i) => `8.8.8.${i}`).join('\n');
+    const res = await http.post('/api/jobs').send({ input: many });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('TOO_MANY_IOCS');
+  });
+
+  it('answers 422 when no entry is an IOC', async () => {
+    const res = await app().http.post('/api/jobs').send({ input: 'hello world' });
+    expect(res.status).toBe(422);
+    expect(res.body.error.code).toBe('NO_VALID_IOCS');
+  });
+
+  it('answers 429 with Retry-After when 3 jobs are already running', async () => {
+    // A VirusTotal that never answers keeps the jobs running.
+    const { http } = app({ sources: fakeSources({ vtImpl: () => new Promise(() => {}) }) });
+    for (let i = 0; i < 3; i += 1) expect((await http.post('/api/jobs').send({ input: '8.8.8.8' })).status).toBe(202);
+
+    const res = await http.post('/api/jobs').send({ input: '8.8.8.8' });
+    expect(res.status).toBe(429);
+    expect(res.headers['retry-after']).toBe('30');
+    expect(res.body.error).toMatchObject({ code: 'TOO_MANY_JOBS', retryAfterSec: 30 });
+  });
+
+  it('answers 404 in our JSON shape for an unknown job', async () => {
+    const res = await app().http.get('/api/jobs/00000000-0000-4000-8000-000000000000');
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('JOB_NOT_FOUND');
+  });
+
+  it('limits starting jobs to 5 a minute per IP, but never limits polling', async () => {
+    const { http } = app({ jobsRateLimit: 2 });
+    const first = await http.post('/api/jobs').send({ input: '8.8.8.8' });
+    await http.post('/api/jobs').send({ input: '1.1.1.1' });
+    const third = await http.post('/api/jobs').send({ input: '9.9.9.9' });
+    expect(third.status).toBe(429);
+    expect(third.body.error.code).toBe('RATE_LIMITED');
+
+    for (let i = 0; i < 5; i += 1) expect((await http.get(`/api/jobs/${first.body.jobId}`)).status).toBe(200);
+    expect((await app().http.post('/api/jobs').send({ input: '8.8.8.8' })).headers['ratelimit-policy']).toContain('q=5');
+  });
+});
