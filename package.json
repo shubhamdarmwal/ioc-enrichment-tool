@@ -5,7 +5,8 @@
   "description": "SOC-style tool that enriches IOCs (IPs, domains, URLs, hashes) with free threat-intelligence APIs and returns one combined verdict.",
   "license": "MIT",
   "workspaces": [
-    "server"
+    "server",
+    "client"
   ],
   "engines": {
     "node": ">=22"
@@ -13,7 +14,9 @@
   "scripts": {
     "start": "npm start -w server",
     "dev": "npm run dev -w server",
+    "dev:client": "npm run dev -w client",
+    "build": "npm run build -w client",
     "lookup": "npm run lookup -w server --",
-    "test": "npm test -w server"
+    "test": "npm test --workspaces"
   }
 }
