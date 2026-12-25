@@ -3,6 +3,8 @@
 // Keeping "build" (here) apart from "start" (index.js) lets the tests load
 // the app and send it requests with supertest, without opening a real port.
 
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import express from 'express';
 import { healthRouter } from './routes/health.js';
 import { lookupRouter } from './routes/lookup.js';
@@ -43,6 +45,7 @@ export const BODY_LIMIT = '50kb';
  * @param {number} [options.jobsRateLimit]     new bulk jobs per IP per minute (default 5)
  * @param {object} [options.jobs]              bulk job store; a new one by default
  * @param {number} [options.detectRateLimit]   detect calls per IP per minute (default 120)
+ * @param {string|null} [options.clientDir]    folder with the built web page (client/dist); served when it exists
  */
 export function createApp(options = {}) {
   const app = express();
@@ -87,6 +90,16 @@ export function createApp(options = {}) {
   app.use('/api/lookup', lookupRouter(routeOptions));
   app.use('/api/sources/status', sourcesStatusRouter(routeOptions));
   app.use('/api/jobs', jobsRouter(routeOptions));
+
+  // The built React page (npm run build), on the same address as the API.
+  // Same address = no CORS setup needed. In development Vite serves the page
+  // instead (npm run dev:client), so this folder may not exist.
+  const indexHtml = options.clientDir ? path.join(options.clientDir, 'index.html') : null;
+  if (indexHtml && existsSync(indexHtml)) {
+    app.use(express.static(options.clientDir, { index: 'index.html' }));
+    // Any other page address gets the page too; /api/... keeps its JSON 404.
+    app.get(/^(?!\/api(\/|$)).*/, (req, res) => res.sendFile(indexHtml));
+  }
 
   app.use(notFound);
   app.use(errorHandler);

@@ -1,0 +1,188 @@
+/* global.css - all styles. Colours are CSS variables, so the page follows
+   the computer's light or dark setting (prefers-color-scheme) with one small
+   block of overrides. */
+
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --text: #1b1f24;
+  --muted: #5b6573;
+  --border: #d6dbe1;
+  --accent: #2557d6;
+  --accent-text: #ffffff;
+  --clean: #1a7f37;
+  --suspicious: #9a6700;
+  --malicious: #cf222e;
+  --unknown: #6e7781;
+  --error-bg: #ffebe9;
+  --error-text: #82071e;
+  --radius: 8px;
+  --mono: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --text: #e6edf3;
+    --muted: #9198a1;
+    --border: #30363d;
+    --accent: #4c8dff;
+    --accent-text: #0d1117;
+    --clean: #3fb950;
+    --suspicious: #d29922;
+    --malicious: #f85149;
+    --unknown: #8b949e;
+    --error-bg: #3c1618;
+    --error-text: #ffa198;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+code { font-family: var(--mono); }
+a { color: var(--accent); }
+h1 { margin: 0 0 4px; font-size: 1.6rem; }
+h3 { margin: 16px 0 6px; font-size: 1rem; }
+
+.page { max-width: 980px; margin: 0 auto; padding: 24px 16px 40px; }
+.page-head { margin-bottom: 20px; }
+.page-foot { margin-top: 32px; font-size: 0.85rem; }
+.muted { color: var(--muted); }
+
+.card, .ioc-input {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
+/* Input */
+.ioc-input label { display: block; margin-bottom: 6px; font-weight: 600; }
+.ioc-input textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 10px;
+  font: 14px/1.4 var(--mono);
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.ioc-input textarea:focus-visible, button:focus-visible, a:focus-visible, tr:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.ioc-input-row { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-top: 10px; }
+.detect-line { min-height: 1.5em; font-size: 0.9rem; }
+.detect-invalid { color: var(--malicious); }
+
+button {
+  padding: 8px 16px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--accent-text);
+  background: var(--accent);
+  border: 0;
+  border-radius: var(--radius);
+  cursor: pointer;
+  white-space: nowrap;
+}
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+button.secondary { color: var(--text); background: transparent; border: 1px solid var(--border); }
+
+/* Verdict */
+.verdict-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.ioc-value { font-size: 1.1rem; word-break: break-all; }
+.verdict-card { border-left: 4px solid var(--unknown); }
+.verdict-clean { border-left-color: var(--clean); }
+.verdict-suspicious { border-left-color: var(--suspicious); }
+.verdict-malicious { border-left-color: var(--malicious); }
+
+.badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  border: 1px solid currentColor;
+}
+.badge-clean { color: var(--clean); }
+.badge-suspicious { color: var(--suspicious); }
+.badge-malicious { color: var(--malicious); }
+.badge-unknown { color: var(--unknown); }
+
+.risk { display: flex; align-items: center; gap: 10px; margin: 14px 0 4px; }
+.risk-none { color: var(--muted); }
+.risk-track { flex: 1; height: 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
+.risk-fill { height: 100%; }
+.risk-clean { background: var(--clean); }
+.risk-suspicious { background: var(--suspicious); }
+.risk-malicious { background: var(--malicious); }
+.risk-number { font-weight: 700; min-width: 4.5em; text-align: right; }
+
+.notes, .reasons ul { margin: 0; padding-left: 20px; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; margin-top: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+/* On small screens the tables keep a readable width and scroll sideways
+   inside .table-wrap, instead of squeezing every column. */
+.source-table { min-width: 640px; }
+.bulk-table { min-width: 560px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+thead th { color: var(--muted); font-weight: 600; }
+.tag { margin-left: 6px; padding: 0 6px; font-size: 0.75rem; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); }
+
+.error-banner {
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  color: var(--error-text);
+  background: var(--error-bg);
+  border-radius: var(--radius);
+}
+
+@media (max-width: 600px) {
+  .ioc-input-row { flex-direction: column; align-items: stretch; }
+}
+
+/* Bulk jobs */
+h2 { margin: 0; font-size: 1.15rem; }
+.small { font-size: 0.85rem; }
+.bulk-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
+.job-progress progress { width: 100%; height: 10px; accent-color: var(--accent); }
+.job-progress p { margin: 6px 0 0; }
+.bulk-table tr.selected { background: var(--bg); }
+.ioc-cell { min-width: 12em; overflow-wrap: anywhere; } /* wrap long IOCs only where needed */
+.link-button {
+  padding: 0;
+  color: var(--accent);
+  background: none;
+  font-weight: normal;
+  text-align: left;
+  text-decoration: underline;
+  white-space: normal;
+}
+.status-invalid, .status-error { color: var(--malicious); }
+.bulk-detail { margin-top: 16px; }
+a.button {
+  display: inline-block;
+  padding: 8px 16px;
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: var(--radius);
+}
+a.button.secondary { color: var(--text); border: 1px solid var(--border); }
+
+/* Source limits line */
+.source-status { display: flex; flex-wrap: wrap; gap: 4px 16px; list-style: none; margin: -8px 0 16px; padding: 0; color: var(--muted); }
+.source-status .busy { color: var(--suspicious); font-weight: 600; }
