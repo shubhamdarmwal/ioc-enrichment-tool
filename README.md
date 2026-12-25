@@ -1,43 +1,76 @@
 # IOC Enrichment Tool
 
-A SOC-analyst-style tool that takes **indicators of compromise** (IP addresses, domains, URLs, file hashes), enriches them with **free threat-intelligence APIs** (VirusTotal, AbuseIPDB, AlienVault OTX), and returns **one combined, explainable verdict**: Clean, Suspicious, Malicious or Unknown.
+[![CI](https://github.com/shubhamdarmwal/ioc-enrichment-tool/actions/workflows/ci.yml/badge.svg)](https://github.com/shubhamdarmwal/ioc-enrichment-tool/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](#license)
+[![Node.js 22.22+ or 24.15+](https://img.shields.io/badge/node-22.22%2B%20%7C%2024.15%2B-339933.svg)](https://nodejs.org/)
 
-> 🚧 **Work in progress: Phase 4 of 5 complete.** A web page, a local REST API and the command line all return one combined verdict with plain-language reasons. Bulk lookups run as background jobs and can be downloaded as CSV. Phase 5 adds CI, screenshots and a demo GIF. See the [project plan](docs/PLAN.md).
+A SOC-analyst-style tool: paste **indicators of compromise** (IP addresses, domains, URLs, file hashes) and get **one combined, explainable verdict** (Clean, Suspicious, Malicious or Unknown) from three **free threat-intelligence APIs**: VirusTotal, AbuseIPDB and AlienVault OTX. Instead of five browser tabs per IP, one page shows what each source says, how they were weighed, and why.
 
-## Features (so far)
+![Demo: a single lookup, then a bulk job of five IOCs](docs/images/demo.gif)
 
-- **IOC type detection:** IPv4, IPv6, domains (including international names via punycode), http/https URLs, and MD5 / SHA1 / SHA256 hashes.
-- **Defanged input support:** `hxxps://evil[.]com`, `1[.]2[.]3[.]4`, `evil(dot)com`, `evil dot com`, `http[:]//…` and similar are converted back automatically.
-- **Private and reserved IP protection:** internal addresses (RFC 1918, loopback, link-local, documentation ranges…) are recognised and **never sent to third-party APIs**.
-- **Three threat-intel sources, asked in parallel:**
-  - **VirusTotal**: IPs, domains, URLs and file hashes, with antivirus engine counts. Read-only: it never submits anything for a new scan.
-  - **AbuseIPDB**: community abuse reports for public IPs.
-  - **AlienVault OTX**: threat "pulses" with malware families and MITRE ATT&CK IDs. OTX's own allow-list beats its noisy pulse counts.
-- **One explained verdict:** a weighted score (VirusTotal 0.5, AbuseIPDB 0.3, OTX 0.2) plus override rules for strong signals, a confidence level, and a list of reasons that shows exactly how the verdict was reached.
-- **"No data" is never "clean":** an IOC no source has seen gets the verdict *unknown*.
-- **One broken source never breaks the rest:** a bad key, timeout or exhausted quota shows up in that source's row, and the other sources still answer.
-- **REST API** (Express) for single lookups, detection only, bulk jobs and CSV export.
-- **Saves API quota:** results are cached per source (6 h for IPs, domains and URLs, 24 h for hashes), and each source has its own queue that keeps VirusTotal at 4 lookups a minute.
-- **Bulk lookups:** paste up to 50 IOCs. They run as a background job you can check on, and the results download as a CSV that is safe to open in Excel.
-- **Web page** (React):
-  - One text box for one IOC or up to 50. While you type a single IOC, it shows the detected type and which sources will check it.
-  - A verdict card with a risk bar, confidence, the "Why?" list and a per-source table.
-  - Bulk mode: a progress bar, a results table that fills in as answers arrive (click a row to see its verdict card), and an Export CSV button.
-  - A line showing each source's limits, e.g. "VirusTotal busy: 6 lookups waiting", so a rate-limited answer is never a surprise.
-  - Follows your computer's light or dark setting.
-- **425 tests** (387 for the server, 38 for the page), using saved sample API answers and fake sources, so they never touch the network.
+## Features
 
-## Tech stack
+- **Paste anything:** IPv4, IPv6, domains (including international names), http/https URLs and MD5 / SHA1 / SHA256 hashes, also **defanged** (`hxxps://evil[.]com`, `1[.]2[.]3[.]4`, `evil dot com`).
+- **Three sources, asked in parallel:** VirusTotal (engine counts), AbuseIPDB (abuse reports for IPs) and AlienVault OTX (threat pulses, malware families, ATT&CK IDs).
+- **One explained verdict:** a weighted score, override rules for strong signals, a confidence level and a plain-language "Why?" list. [How scoring works](docs/scoring.md)
+- **"No data" is never "clean":** an IOC no source knows is *Unknown*.
+- **One broken source never breaks the rest:** a bad key, timeout or used-up quota shows in that source's row, and the others still answer.
+- **Private addresses stay private:** internal and reserved IPs are recognised and never sent to any API.
+- **Lives within free-tier limits:** results are cached per source, and each source has its own queue (VirusTotal: 4 a minute, 500 a day).
+- **Bulk mode:** up to 50 IOCs run as a background job; the table fills in as results arrive, and results download as an Excel-safe CSV.
+- **Three ways to use it:** a React web page, a REST API and a command line.
+- **425 tests** (server and page) with about 97% line coverage, run by CI on Node 22 and 24.
 
-Node.js 22+ (24 LTS recommended), plain JavaScript (ES modules). Server: Express 5, zod, helmet, express-rate-limit. Page: React 19 and Vite, plain CSS. Tests: Vitest, supertest and React Testing Library. The project uses no database and no Docker.
+## Screenshots
+
+| Malicious | Clean |
+|---|---|
+| ![Malicious verdict for the EICAR test file](docs/images/verdict-malicious.png) | ![Clean verdict for 8.8.8.8](docs/images/verdict-clean.png) |
+| **Unknown** (private address, never sent) | **Partial failure** (VirusTotal key rejected) |
+| ![Unknown verdict for a private IP](docs/images/verdict-unknown.png) | ![VirusTotal key problem while the other sources answer](docs/images/partial-failure.png) |
+
+**Bulk job:**
+
+![Bulk job table with six results](docs/images/bulk-table.png)
+
+## How it works
+
+```mermaid
+flowchart LR
+    P[Web page / CLI] --> A[Express API<br/>validation · rate limits]
+    A --> D[Refang + detect type]
+    D --> C{Cache}
+    C --> Q[Per-source throttles]
+    Q --> VT[VirusTotal] & AB[AbuseIPDB] & OTX[AlienVault OTX]
+    VT & AB & OTX --> N[Normalize]
+    N --> S[Score + reasons]
+    S --> P
+```
+
+More in [docs/architecture.md](docs/architecture.md).
+
+**Scoring in short:** each source gets a sub-score from 0 to 100. They're averaged with weights VirusTotal 0.5, AbuseIPDB 0.3 and OTX 0.2, re-normalized over the sources that had data. Overrides catch strong signals: 10+ VirusTotal engines or 2 malicious sources mean at least Malicious, and an allow-list with 0 VirusTotal detections means at most Suspicious. Bands: Clean 0–24, Suspicious 25–59, Malicious 60+. Full rules and worked examples: [docs/scoring.md](docs/scoring.md).
+
+![The "Why?" panel for the EICAR test file](docs/images/why-panel.png)
+
+## Security highlights
+
+- **No SSRF:** user-supplied URLs are only parsed, never fetched. Only three hard-coded API hosts are contacted, over https, with redirects refused.
+- **Read-only:** nothing is ever submitted to a vendor for a new scan.
+- **Keys stay on the server:** in git-ignored `server/.env`, sent only in headers, never logged, returned or sent to the browser.
+- **Safe display:** IOCs are shown defanged and never as links; third-party text is rendered as text only; vendor links must be https.
+- **Hardened API:** helmet headers with a strict CSP, a 50 kB body limit, zod validation, per-IP rate limits, and error messages written by us.
+- **CSV-injection protection** in exports, and random UUIDs for bulk jobs.
+
+The full threat model is in [docs/security.md](docs/security.md).
 
 ## Setup from scratch
 
-**Prerequisites:** [Node.js 22 or newer](https://nodejs.org/) and Git.
+**Prerequisites:** [Node.js](https://nodejs.org/) 24 (recommended, 24.15+) or 22.22+, and Git.
 
 ```bash
 # 1. Clone and install
-git clone <your-repo-url> ioc-enrichment-tool
+git clone https://github.com/shubhamdarmwal/ioc-enrichment-tool.git
 cd ioc-enrichment-tool
 npm install
 
@@ -81,38 +114,9 @@ Without any key, the tool still runs and performs type detection only.
 
 > **Tip (Windows):** wrap IOCs in double quotes. Characters such as `&` or `?` in URLs have special meaning in the shell.
 
-## REST API
+## Usage
 
-The server listens on `127.0.0.1` only, so it can't be reached from other computers. API keys stay on the server and never appear in any response.
-
-| Method | Path | What it does |
-|---|---|---|
-| GET | `/api/health` | Server status, which sources have a key (never the key itself), cache numbers |
-| POST | `/api/detect` | `{ "ioc": "..." }` → type and refanged value only, no API calls |
-| POST | `/api/lookup` | `{ "ioc": "..." }` → one combined verdict with reasons |
-| POST | `/api/jobs` | `{ "input": "one IOC per line, or separated by commas or spaces" }` → `202` with a job id and a time estimate |
-| GET | `/api/jobs/:id` | Job progress and every result so far, in the pasted order |
-| GET | `/api/jobs/:id/export.csv` | The job's results as a CSV download |
-| GET | `/api/sources/status` | How much of each source's limit is used |
-
-**Status codes:** `200` for a verdict, including `unknown` and partial failures. `400` for a malformed request. `422` when the text isn't an IOC we recognise (`/api/lookup`) or none of the pasted entries is (`/api/jobs`). `429` when a rate limit is reached, with `Retry-After`. Errors always look like `{ "error": { "code": "...", "message": "..." } }`.
-
-**Rate limits per IP address:** 30 lookups a minute, 5 new bulk jobs a minute, 120 detect calls a minute. Checking on a job is not limited.
-
-**Bulk jobs:** up to 50 IOCs after duplicates are removed. Entries that aren't IOCs are listed as `invalid` and the rest still run. At most 3 jobs run at once, and a finished job is deleted after 1 hour. Everything is kept in memory, so a server restart clears the cache and the jobs.
-
-```powershell
-# PowerShell examples (the server must be running)
-Invoke-RestMethod -Method Post -Uri http://127.0.0.1:4000/api/lookup -ContentType 'application/json' -Body '{"ioc":"8.8.8.8"}'
-
-$job = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:4000/api/jobs -ContentType 'application/json' -Body '{"input":"8.8.8.8\n1[.]1[.]1[.]1\nexample.com"}'
-Invoke-RestMethod "http://127.0.0.1:4000/api/jobs/$($job.jobId)"
-Invoke-WebRequest "http://127.0.0.1:4000/api/jobs/$($job.jobId)/export.csv" -OutFile results.csv
-```
-
-## Example output
-
-The command line, for the EICAR antivirus test file:
+**Command line**, for the EICAR antivirus test file (recorded on 25 Dec 2026; engine counts change over time):
 
 ```
 $ npm run lookup -- 44d88612fea8a8f36de82e1278abb02f
@@ -134,26 +138,21 @@ Why:
   - Confidence medium: the sources disagree.
 ```
 
-The sources disagree here, and both are right: EICAR is a harmless test file that antivirus engines flag on purpose, and OTX allow-lists it for that reason. The reasons show how the verdict was reached, so an analyst can check it.
+**REST API** (the server must be running):
 
-The same lookup through the API (`POST /api/lookup`), shortened:
+| Method | Path | What it does |
+|---|---|---|
+| POST | `/api/lookup` | `{ "ioc": "..." }` → one combined verdict with reasons |
+| POST | `/api/detect` | `{ "ioc": "..." }` → type only, no API calls |
+| POST | `/api/jobs` | `{ "input": "..." }` → `202` with a job id; check with `GET /api/jobs/:id` |
+| GET | `/api/jobs/:id/export.csv` | The job's results as CSV |
+| GET | `/api/health`, `/api/sources/status` | Server status and each source's limits |
 
-```json
-{
-  "ioc": { "original": "44d88612fea8a8f36de82e1278abb02f", "value": "44d88612fea8a8f36de82e1278abb02f", "type": "md5" },
-  "verdict": "malicious",
-  "riskScore": 68,
-  "confidence": "medium",
-  "reasons": ["VirusTotal: 66/68 engines: malicious (sub-score 95, weight 0.5)", "..."],
-  "sources": [
-    { "source": "virustotal", "status": "ok", "verdict": "malicious", "score": 95, "summary": "66/68 engines: malicious", "cached": false },
-    { "source": "abuseipdb", "status": "unsupported", "verdict": "unknown", "score": null, "summary": "AbuseIPDB does not check md5 indicators.", "cached": false },
-    { "source": "otx", "status": "ok", "verdict": "clean", "score": 0, "summary": "In 50+ pulses, but allow-listed by OTX (Whitelisted hash)", "cached": false }
-  ]
-}
+```powershell
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:4000/api/lookup -ContentType 'application/json' -Body '{"ioc":"8.8.8.8"}'
 ```
 
-Run it again and every source shows `"cached": true`.
+Full reference with every field and status code: [docs/api.md](docs/api.md).
 
 ## Safe demo indicators
 
@@ -164,6 +163,17 @@ Run it again and every source shows `"cached": true`.
 | `8.8.8.8`, `1.1.1.1` | Well-known public DNS resolvers (clean) |
 | `example.com` | Reserved example domain (RFC 2606) |
 | `192.0.2.10`, `198.51.100.7`, `2001:db8::1` | Documentation IP ranges, detected but never sent to APIs |
+
+## Testing
+
+```bash
+npm test                # all tests: server (Vitest + supertest) and page (Vitest + React Testing Library)
+npm run test:coverage   # the same, with a coverage report; fails below the minimums
+```
+
+- The tests never touch the network: sources are tested against saved sample answers, the API with fake sources, and the page with a fake `fetch`.
+- About 97% of lines are covered. CI fails below 95% (server) or 90% (page).
+- [CI](.github/workflows/ci.yml) runs the tests with coverage and builds the page on Node 22 and 24, for every push and pull request.
 
 ## Project structure
 
@@ -206,30 +216,32 @@ client/
     ├── utils/                # Labels, formatting, entry counting
     ├── styles/global.css     # CSS variables, light and dark
     └── __tests__/            # React Testing Library tests with a fake API
-docs/PLAN.md                  # Full design plan and roadmap
+docs/
+├── architecture.md           # Diagram and data flow
+├── scoring.md                # Scoring rules with worked examples
+├── api.md                    # Full REST API reference
+├── security.md               # Threat model
+├── PLAN.md                   # Full design plan and roadmap
+└── images/                   # Screenshots and demo GIF
+.github/
+├── workflows/ci.yml          # Tests, coverage and build on Node 22 and 24
+└── dependabot.yml            # Monthly dependency updates
 ```
 
-## Security notes
+## Limitations
 
-- API keys live only in `server/.env`, which is git-ignored. Only `server/.env.example` (with placeholders) is committed.
-- Keys are sent in request headers, never in URLs, and are never logged or returned by the API.
-- The tool **never visits user-supplied URLs**. It only parses them, and only contacts fixed, hard-coded API hosts (SSRF prevention). A host allow-list in `lib/http.js` refuses any other host, plain `http` and redirects.
-- Only existing reports are read. Nothing is submitted for a new scan, which would make a vendor visit an attacker's URL and share it with their customers.
-- API answers are treated as untrusted: only the needed fields are kept, types are checked, long text is cut, and vendor links are built from our own templates.
-- Error messages are written by us and never include raw API text or stack traces, so a key or internal detail can't leak into the output.
-- The API sends security headers (helmet: a strict Content-Security-Policy, no framing, `nosniff`), limits request bodies to 50 kB, checks every request with a zod schema, and rate-limits each IP address.
-- **CSV injection protection:** in the CSV export every cell is quoted, and a cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a `'` in front, so a spreadsheet shows it as text instead of running it as a formula.
-- Bulk job ids are random UUIDs, so one person can't guess another's job.
-- **The web page never sees an API key.** Keys stay in `server/.env` (never in a `VITE_` variable, which Vite would send to the browser), and the page only talks to our own API on the same address, so no CORS opening is needed.
-- The page shows IOCs **defanged** and never as links. Text from threat-intel sources is shown as text only (no `dangerouslySetInnerHTML`), vendor links must start with `https://` and open with `rel="noopener noreferrer"`.
+- **In memory only:** the cache, the throttle counts and bulk jobs are lost when the server restarts.
+- **Free-tier speed:** VirusTotal allows 4 lookups a minute, so 50 new hashes take about 13 minutes. VirusTotal's free API is for non-commercial use only.
+- **One user, one computer:** there are no accounts, and the server listens on `127.0.0.1` only.
+- **Three sources:** no other feeds are checked yet.
 
-## Roadmap
+## Future work
 
-1. ✅ IOC type detection + AbuseIPDB lookup in the console
-2. ✅ VirusTotal + AlienVault OTX, normalized results
-3. ✅ Express REST API with scoring, caching, throttling, bulk jobs and CSV export
-4. ✅ React UI with verdict cards and bulk mode
-5. ⏳ Full tests, CI, screenshots and demo GIF
+- More sources: URLhaus, MalwareBazaar, GreyNoise
+- Lookup history and persistent jobs in MongoDB
+- STIX 2.1 / MISP export
+- Pulling IOCs out of free text, such as a pasted report
+- A short AI-written summary per IOC (built from normalized data only, treating third-party text as a prompt-injection risk)
 
 ## Disclaimer
 

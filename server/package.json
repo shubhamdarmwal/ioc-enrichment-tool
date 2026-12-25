@@ -1,6 +1,6 @@
 {
   "name": "ioc-enrichment-server",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Backend for the IOC Enrichment Tool: type detection, threat-intel lookups, scoring.",
   "type": "module",
