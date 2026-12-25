@@ -2,25 +2,28 @@
 
 A SOC-analyst-style tool that takes **indicators of compromise** (IP addresses, domains, URLs, file hashes), enriches them with **free threat-intelligence APIs** (VirusTotal, AbuseIPDB, AlienVault OTX), and returns **one combined, explainable verdict**: Clean, Suspicious, Malicious or Unknown.
 
-> 🚧 **Work in progress: Phase 2 of 5 complete.** The command line checks each IOC against VirusTotal, AbuseIPDB and AlienVault OTX at the same time and prints one row per source. The combined verdict arrives in Phase 3 and the web UI in Phase 4. See the [project plan](docs/PLAN.md).
+> 🚧 **Work in progress: Phase 3 of 5 complete.** A local REST API and the command line both return one combined verdict with plain-language reasons. Bulk lookups run as background jobs and can be downloaded as CSV. The web UI arrives in Phase 4. See the [project plan](docs/PLAN.md).
 
 ## Features (so far)
 
 - **IOC type detection:** IPv4, IPv6, domains (including international names via punycode), http/https URLs, and MD5 / SHA1 / SHA256 hashes.
-- **Defanged input support:** `hxxps://evil[.]com`, `1[.]2[.]3[.]4`, `evil(dot)com`, `http[:]//…` and similar are converted back automatically.
+- **Defanged input support:** `hxxps://evil[.]com`, `1[.]2[.]3[.]4`, `evil(dot)com`, `evil dot com`, `http[:]//…` and similar are converted back automatically.
 - **Private and reserved IP protection:** internal addresses (RFC 1918, loopback, link-local, documentation ranges…) are recognised and **never sent to third-party APIs**.
 - **Three threat-intel sources, asked in parallel:**
   - **VirusTotal**: IPs, domains, URLs and file hashes, with antivirus engine counts. Read-only: it never submits anything for a new scan.
   - **AbuseIPDB**: community abuse reports for public IPs.
   - **AlienVault OTX**: threat "pulses" with malware families and MITRE ATT&CK IDs. OTX's own allow-list beats its noisy pulse counts.
-- **One normalized result per source:** status, verdict (clean / suspicious / malicious / unknown), score 0–100, one-line summary and a link to the vendor page.
-- **"No data" is never "clean":** an IOC a source has never seen gets the verdict *unknown*.
+- **One explained verdict:** a weighted score (VirusTotal 0.5, AbuseIPDB 0.3, OTX 0.2) plus override rules for strong signals, a confidence level, and a list of reasons that shows exactly how the verdict was reached.
+- **"No data" is never "clean":** an IOC no source has seen gets the verdict *unknown*.
 - **One broken source never breaks the rest:** a bad key, timeout or exhausted quota shows up in that source's row, and the other sources still answer.
-- **211 unit tests**, using saved sample API answers, so they never touch the network.
+- **REST API** (Express) for single lookups, detection only, bulk jobs and CSV export.
+- **Saves API quota:** results are cached per source (6 h for IPs, domains and URLs, 24 h for hashes), and each source has its own queue that keeps VirusTotal at 4 lookups a minute.
+- **Bulk lookups:** paste up to 50 IOCs. They run as a background job you can check on, and the results download as a CSV that is safe to open in Excel.
+- **384 tests**, using saved sample API answers and fake sources, so they never touch the network.
 
 ## Tech stack
 
-Node.js 22+ (24 LTS recommended), plain JavaScript (ES modules), Vitest. Phases 3–4 add Express and React (Vite). The project uses no database and no Docker.
+Node.js 22+ (24 LTS recommended), plain JavaScript (ES modules), Express 5, zod, helmet, express-rate-limit, Vitest and supertest. Phase 4 adds React (Vite). The project uses no database and no Docker.
 
 ## Setup from scratch
 
@@ -44,25 +47,59 @@ cp server/.env.example server/.env        # Windows PowerShell: Copy-Item server
 | AbuseIPDB | <https://www.abuseipdb.com/register> | **Account → API → Create Key** | `ABUSEIPDB_API_KEY=...` |
 | AlienVault OTX | <https://otx.alienvault.com/> | **Settings → OTX Key** | `OTX_API_KEY=...` |
 
-Each key is optional. A source without a key shows `[skipped]` in its row.
+Each key is optional. A source without a key shows `skipped`.
 
 ```bash
 # 4. Run the tests
 npm test
 
-# 5. Try some lookups
+# 5. Try the command line
 npm run lookup -- 8.8.8.8
 npm run lookup -- "1[.]1[.]1[.]1" "hxxps://example[.]com/login" 44d88612fea8a8f36de82e1278abb02f
 npm run lookup -- --detect-only 192.168.1.1 2001:db8::1
+
+# 6. Start the API on http://127.0.0.1:4000
+npm run dev
 ```
 
-Without any key, the CLI still runs and performs type detection only.
+Without any key, the tool still runs and performs type detection only.
 
-**Free-tier limits:** VirusTotal allows 4 requests a minute and 500 a day (non-commercial use only), AbuseIPDB 1,000 checks a day, and OTX publishes no hard limit. When you look up more than 4 IOCs at once, the later VirusTotal rows show `[rate_limited]`. Phase 3 adds a queue for this.
+**Free-tier limits:** VirusTotal allows 4 requests a minute and 500 a day (non-commercial use only), AbuseIPDB 1,000 checks a day, and OTX publishes no hard limit. The API waits for VirusTotal's turn by itself. A single lookup waits at most 10 seconds and otherwise says "try again in N seconds"; a bulk job waits as long as it needs.
 
 > **Tip (Windows):** wrap IOCs in double quotes. Characters such as `&` or `?` in URLs have special meaning in the shell.
 
+## REST API
+
+The server listens on `127.0.0.1` only, so it can't be reached from other computers. API keys stay on the server and never appear in any response.
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/api/health` | Server status, which sources have a key (never the key itself), cache numbers |
+| POST | `/api/detect` | `{ "ioc": "..." }` → type and refanged value only, no API calls |
+| POST | `/api/lookup` | `{ "ioc": "..." }` → one combined verdict with reasons |
+| POST | `/api/jobs` | `{ "input": "one IOC per line, or separated by commas or spaces" }` → `202` with a job id and a time estimate |
+| GET | `/api/jobs/:id` | Job progress and every result so far, in the pasted order |
+| GET | `/api/jobs/:id/export.csv` | The job's results as a CSV download |
+| GET | `/api/sources/status` | How much of each source's limit is used |
+
+**Status codes:** `200` for a verdict, including `unknown` and partial failures. `400` for a malformed request. `422` when the text isn't an IOC we recognise (`/api/lookup`) or none of the pasted entries is (`/api/jobs`). `429` when a rate limit is reached, with `Retry-After`. Errors always look like `{ "error": { "code": "...", "message": "..." } }`.
+
+**Rate limits per IP address:** 30 lookups a minute, 5 new bulk jobs a minute, 120 detect calls a minute. Checking on a job is not limited.
+
+**Bulk jobs:** up to 50 IOCs after duplicates are removed. Entries that aren't IOCs are listed as `invalid` and the rest still run. At most 3 jobs run at once, and a finished job is deleted after 1 hour. Everything is kept in memory, so a server restart clears the cache and the jobs.
+
+```powershell
+# PowerShell examples (the server must be running)
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:4000/api/lookup -ContentType 'application/json' -Body '{"ioc":"8.8.8.8"}'
+
+$job = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:4000/api/jobs -ContentType 'application/json' -Body '{"input":"8.8.8.8\n1[.]1[.]1[.]1\nexample.com"}'
+Invoke-RestMethod "http://127.0.0.1:4000/api/jobs/$($job.jobId)"
+Invoke-WebRequest "http://127.0.0.1:4000/api/jobs/$($job.jobId)/export.csv" -OutFile results.csv
+```
+
 ## Example output
+
+The command line, for the EICAR antivirus test file:
 
 ```
 $ npm run lookup -- 44d88612fea8a8f36de82e1278abb02f
@@ -70,21 +107,40 @@ $ npm run lookup -- 44d88612fea8a8f36de82e1278abb02f
 Type        md5
 
 Source          Verdict        Score  Summary
-VirusTotal      malicious        100  66/68 engines: malicious
+VirusTotal      malicious         95  66/68 engines: malicious
 AbuseIPDB       n/a                -  AbuseIPDB does not check md5 indicators.
 AlienVault OTX  clean              0  In 50+ pulses, but allow-listed by OTX (Whitelisted hash)
+
+Verdict     MALICIOUS  risk 68/100, confidence medium
+Why:
+  - VirusTotal: 66/68 engines: malicious (sub-score 95, weight 0.5)
+  - AbuseIPDB: not applicable to this indicator type
+  - AlienVault OTX: In 50+ pulses, but allow-listed by OTX (Whitelisted hash) (sub-score 0, weight 0.2)
+  - Weighted score 68 from 2 sources: VirusTotal 95 x 0.71 + AlienVault OTX 0 x 0.29.
+  - Override: 66 VirusTotal engines flag it (10+) -> at least Malicious.
+  - Confidence medium: the sources disagree.
 ```
 
-The sources disagree here, and both are right: EICAR is a harmless test file that antivirus engines flag on purpose, and OTX allow-lists it for that reason. Phase 3 combines the rows into one explained verdict.
+The sources disagree here, and both are right: EICAR is a harmless test file that antivirus engines flag on purpose, and OTX allow-lists it for that reason. The reasons show how the verdict was reached, so an analyst can check it.
 
-With a wrong VirusTotal key, only that row fails:
+The same lookup through the API (`POST /api/lookup`), shortened:
 
+```json
+{
+  "ioc": { "original": "44d88612fea8a8f36de82e1278abb02f", "value": "44d88612fea8a8f36de82e1278abb02f", "type": "md5" },
+  "verdict": "malicious",
+  "riskScore": 68,
+  "confidence": "medium",
+  "reasons": ["VirusTotal: 66/68 engines: malicious (sub-score 95, weight 0.5)", "..."],
+  "sources": [
+    { "source": "virustotal", "status": "ok", "verdict": "malicious", "score": 95, "summary": "66/68 engines: malicious", "cached": false },
+    { "source": "abuseipdb", "status": "unsupported", "verdict": "unknown", "score": null, "summary": "AbuseIPDB does not check md5 indicators.", "cached": false },
+    { "source": "otx", "status": "ok", "verdict": "clean", "score": 0, "summary": "In 50+ pulses, but allow-listed by OTX (Whitelisted hash)", "cached": false }
+  ]
+}
 ```
-Source          Verdict        Score  Summary
-VirusTotal      [auth_error]       -  VirusTotal rejected the API key. Check VIRUSTOTAL_API_KEY in server/.env.
-AbuseIPDB       clean              0  0/100 - whitelisted, low risk
-AlienVault OTX  clean              0  Allow-listed by OTX (Known False Positive)
-```
+
+Run it again and every source shows `"cached": true`.
 
 ## Safe demo indicators
 
@@ -102,9 +158,20 @@ AlienVault OTX  clean              0  Allow-listed by OTX (Known False Positive)
 server/
 ├── scripts/lookup-cli.js     # Command-line tool
 ├── src/
+│   ├── app.js                # Builds the Express app (middleware + routes)
+│   ├── index.js              # Starts the server on 127.0.0.1:4000
 │   ├── config.js             # Reads environment variables (API keys)
-│   ├── ioc/                  # refang, regex patterns, type detection, reserved IP ranges
+│   ├── ioc/                  # refang, defang, regex patterns, type detection, reserved IP ranges
 │   ├── lib/                  # http.js (shared fetch with timeout, retry, host allow-list), errors.js
+│   ├── middleware/           # security headers, rate limiter, 404, error handler
+│   ├── routes/               # health, detect, lookup, jobs (+ CSV export), sources status
+│   ├── scoring/              # weights.js (all numbers) and score.js (verdict + reasons)
+│   ├── services/
+│   │   ├── enrich.js         # One lookup: detect → sources → score
+│   │   ├── cache.js          # In-memory cache, per source, with a TTL and a size limit
+│   │   ├── throttle.js       # Per-source queues that keep us under each API's limits
+│   │   ├── jobs.js           # Bulk jobs that run in the background
+│   │   └── csv.js            # CSV export with CSV-injection protection
 │   └── sources/
 │       ├── index.js          # Registry + lookupAll(): asks every source in parallel
 │       ├── sourceResult.js   # The one result shape every source returns
@@ -113,6 +180,7 @@ server/
 │       └── otx.js            # AlienVault OTX client
 └── tests/
     ├── unit/                 # Vitest unit tests
+    ├── integration/          # The whole API, tested with supertest and fake sources
     └── fixtures/             # Sample API answers used by the tests
 docs/PLAN.md                  # Full design plan and roadmap
 ```
@@ -120,17 +188,20 @@ docs/PLAN.md                  # Full design plan and roadmap
 ## Security notes
 
 - API keys live only in `server/.env`, which is git-ignored. Only `server/.env.example` (with placeholders) is committed.
-- Keys are sent in request headers, never in URLs, and are never logged.
+- Keys are sent in request headers, never in URLs, and are never logged or returned by the API.
 - The tool **never visits user-supplied URLs**. It only parses them, and only contacts fixed, hard-coded API hosts (SSRF prevention). A host allow-list in `lib/http.js` refuses any other host, plain `http` and redirects.
 - Only existing reports are read. Nothing is submitted for a new scan, which would make a vendor visit an attacker's URL and share it with their customers.
 - API answers are treated as untrusted: only the needed fields are kept, types are checked, long text is cut, and vendor links are built from our own templates.
-- Error messages are written by us and never include raw API text, so a key can't leak into the output.
+- Error messages are written by us and never include raw API text or stack traces, so a key or internal detail can't leak into the output.
+- The API sends security headers (helmet: a strict Content-Security-Policy, no framing, `nosniff`), limits request bodies to 50 kB, checks every request with a zod schema, and rate-limits each IP address.
+- **CSV injection protection:** in the CSV export every cell is quoted, and a cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a `'` in front, so a spreadsheet shows it as text instead of running it as a formula.
+- Bulk job ids are random UUIDs, so one person can't guess another's job.
 
 ## Roadmap
 
 1. ✅ IOC type detection + AbuseIPDB lookup in the console
 2. ✅ VirusTotal + AlienVault OTX, normalized results
-3. ⏳ Express REST API with scoring, caching, bulk jobs and CSV export
+3. ✅ Express REST API with scoring, caching, throttling, bulk jobs and CSV export
 4. ⬜ React UI with verdict cards and bulk mode
 5. ⬜ Full tests, CI, screenshots and demo GIF
 
