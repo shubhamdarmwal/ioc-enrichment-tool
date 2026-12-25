@@ -1,4 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import request from 'supertest';
 import { createApp } from '../../src/app.js';
 import { okResult } from '../../src/sources/sourceResult.js';
@@ -504,5 +507,38 @@ describe('POST /api/detect', () => {
     const res = await http.post('/api/detect').send({ ioc: '8.8.8.8' });
     expect(res.status).toBe(429);
     expect((await app().http.post('/api/detect').send({ ioc: '8.8.8.8' })).headers['ratelimit-policy']).toContain('q=120');
+  });
+});
+
+describe('serving the built web page', () => {
+  function builtPage() {
+    const dir = mkdtempSync(path.join(tmpdir(), 'ioc-client-'));
+    writeFileSync(path.join(dir, 'index.html'), '<!doctype html><title>IOC Enrichment Tool</title>');
+    writeFileSync(path.join(dir, 'app.js'), 'console.log(1)');
+    return dir;
+  }
+
+  it('serves index.html and its files, with the security headers', async () => {
+    const { http } = app({ clientDir: builtPage() });
+    const page = await http.get('/');
+    expect(page.status).toBe(200);
+    expect(page.headers['content-type']).toMatch(/text\/html/);
+    expect(page.text).toContain('IOC Enrichment Tool');
+    expect(page.headers['content-security-policy']).toContain("default-src 'self'");
+    expect((await http.get('/app.js')).headers['content-type']).toMatch(/javascript/);
+  });
+
+  it('answers any other page address with the page, but /api stays JSON', async () => {
+    const { http } = app({ clientDir: builtPage() });
+    expect((await http.get('/some/page')).text).toContain('IOC Enrichment Tool');
+    const api = await http.get('/api/nope');
+    expect(api.status).toBe(404);
+    expect(api.headers['content-type']).toMatch(/application\/json/);
+    expect((await http.post('/api/lookup').send({ ioc: '8.8.8.8' })).status).toBe(200);
+  });
+
+  it('serves no page when the folder has not been built', async () => {
+    const { http } = app({ clientDir: path.join(tmpdir(), 'does-not-exist-ioc') });
+    expect((await http.get('/')).status).toBe(404);
   });
 });

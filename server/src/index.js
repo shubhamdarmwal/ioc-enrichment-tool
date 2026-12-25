@@ -10,8 +10,12 @@
 import { config } from './config.js';
 import { createApp } from './app.js';
 import { SOURCES } from './sources/index.js';
+import { fileURLToPath } from 'node:url';
 
-const app = createApp({ keys: config, timeoutMs: config.requestTimeoutMs });
+// The built web page, if `npm run build` has been run.
+const CLIENT_DIR = fileURLToPath(new URL('../../client/dist', import.meta.url));
+
+const app = createApp({ keys: config, timeoutMs: config.requestTimeoutMs, clientDir: CLIENT_DIR });
 
 const server = app.listen(config.port, config.host, () => {
   console.log(`IOC Enrichment API listening on http://${config.host}:${config.port}`);

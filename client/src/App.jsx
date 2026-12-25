@@ -10,12 +10,17 @@ import { ErrorBanner } from './components/ErrorBanner.jsx';
 import { BulkResults } from './components/BulkResults.jsx';
 import { useLookup } from './hooks/useLookup.js';
 import { useBulkJob } from './hooks/useBulkJob.js';
+import { useSourcesStatus } from './hooks/useSourcesStatus.js';
+import { SourceStatus } from './components/SourceStatus.jsx';
 
 export function App() {
   const [text, setText] = useState('');
   const single = useLookup();
   const bulk = useBulkJob();
   const bulkBusy = bulk.status === 'starting' || bulk.status === 'running';
+  // Refresh the limits line whenever a lookup or job changes state, and every
+  // few seconds while a job runs.
+  const sources = useSourcesStatus({ refreshKey: `${single.status}:${bulk.status}:${bulk.job?.done ?? 0}`, live: bulkBusy });
 
   return (
     <div className="page">
@@ -33,6 +38,7 @@ export function App() {
           busy={single.status === 'loading'}
           bulkBusy={bulkBusy}
         />
+        <SourceStatus sources={sources} bulkSecondsLeft={bulkBusy ? bulk.job?.estimatedSecondsLeft : 0} />
 
         {single.status === 'loading' && <p className="muted" aria-live="polite">Asking the sources…</p>}
         <ErrorBanner error={single.error} />
