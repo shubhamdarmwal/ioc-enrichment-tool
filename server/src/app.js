@@ -15,10 +15,17 @@ import { createThrottles } from './services/throttle.js';
 import { SOURCES } from './sources/index.js';
 import { sourcesStatusRouter } from './routes/sources.js';
 import { jobsRouter } from './routes/jobs.js';
+import { detectRouter } from './routes/detect.js';
 import { createJobStore } from './services/jobs.js';
 
 /** New bulk jobs allowed per IP per minute (PLAN section 7). Polling is not limited. */
 export const JOBS_LIMIT_PER_MINUTE = 5;
+
+/**
+ * Detect calls per IP per minute. Detection costs no API quota, but the page
+ * calls it while you type, so the limit is high; it only stops a flood.
+ */
+export const DETECT_LIMIT_PER_MINUTE = 120;
 
 /** The largest request body we accept. One IOC is at most 2048 characters. */
 export const BODY_LIMIT = '50kb';
@@ -35,6 +42,7 @@ export const BODY_LIMIT = '50kb';
  * @param {object|null} [options.throttles]    per-source limiters; built from the sources by default, null turns them off
  * @param {number} [options.jobsRateLimit]     new bulk jobs per IP per minute (default 5)
  * @param {object} [options.jobs]              bulk job store; a new one by default
+ * @param {number} [options.detectRateLimit]   detect calls per IP per minute (default 120)
  */
 export function createApp(options = {}) {
   const app = express();
@@ -69,11 +77,13 @@ export function createApp(options = {}) {
   app.use('/api/lookup', createRateLimiter({ limit: options.lookupRateLimit }));
   // Only STARTING a job is limited; the page polls GET /api/jobs/:id often.
   app.post('/api/jobs', createRateLimiter({ limit: options.jobsRateLimit ?? JOBS_LIMIT_PER_MINUTE }));
+  app.use('/api/detect', createRateLimiter({ limit: options.detectRateLimit ?? DETECT_LIMIT_PER_MINUTE }));
 
   // Parse JSON bodies, refusing anything over the limit.
   app.use(express.json({ limit: BODY_LIMIT }));
 
   app.use('/api/health', healthRouter(routeOptions));
+  app.use('/api/detect', detectRouter(routeOptions));
   app.use('/api/lookup', lookupRouter(routeOptions));
   app.use('/api/sources/status', sourcesStatusRouter(routeOptions));
   app.use('/api/jobs', jobsRouter(routeOptions));

@@ -444,3 +444,65 @@ describe('bulk jobs', () => {
     expect((await app().http.post('/api/jobs').send({ input: '8.8.8.8' })).headers['ratelimit-policy']).toContain('q=5');
   });
 });
+
+describe('POST /api/detect', () => {
+  it('refangs and detects, says which sources a lookup would ask, and calls none of them', async () => {
+    const { http, sources } = app();
+    const res = await http.post('/api/detect').send({ ioc: '8[.]8[.]8[.]8' });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      valid: true,
+      original: '8[.]8[.]8[.]8',
+      type: 'ipv4',
+      value: '8.8.8.8',
+      defanged: '8[.]8[.]8[.]8',
+      notes: ['Defanged notation was converted back to normal form.'],
+      reservedRange: null,
+      sources: [
+        { id: 'virustotal', label: 'VirusTotal' },
+        { id: 'abuseipdb', label: 'AbuseIPDB' },
+        { id: 'otx', label: 'AlienVault OTX' },
+      ],
+    });
+    for (const s of sources) expect(s.lookup).not.toHaveBeenCalled();
+    expect((await http.get('/api/health')).body.cache.misses).toBe(0);
+  });
+
+  it('only lists the sources that support the type', async () => {
+    const res = await app().http.post('/api/detect').send({ ioc: 'evil.com' });
+    expect(res.body.sources.map((s) => s.id)).toEqual(['virustotal', 'otx']);
+  });
+
+  it('shows the host of a URL', async () => {
+    const res = await app().http.post('/api/detect').send({ ioc: 'hxxps://evil[.]com/login' });
+    expect(res.body).toMatchObject({ valid: true, type: 'url', value: 'https://evil.com/login', host: 'evil.com', hostType: 'domain' });
+  });
+
+  it('lists no sources for a private IP, because it is never sent', async () => {
+    const res = await app().http.post('/api/detect').send({ ioc: '10.0.0.1' });
+    expect(res.body).toMatchObject({ valid: true, type: 'ipv4', sources: [] });
+    expect(res.body.reservedRange).toBeTruthy();
+  });
+
+  it('answers 200 with valid: false for text that is not an IOC', async () => {
+    const res = await app().http.post('/api/detect').send({ ioc: 'hello' });
+    expect(res.status).toBe(200);
+    expect(res.body.valid).toBe(false);
+    expect(typeof res.body.reason).toBe('string');
+    expect(res.body).not.toHaveProperty('type');
+  });
+
+  it('answers 400 for a wrong body', async () => {
+    const { http } = app();
+    expect((await http.post('/api/detect').send({ input: 'x' })).status).toBe(400);
+    expect((await http.post('/api/detect').send({ ioc: 'a'.repeat(2049) })).status).toBe(400);
+  });
+
+  it('is rate limited, by default to 120 a minute', async () => {
+    const { http } = app({ detectRateLimit: 1 });
+    await http.post('/api/detect').send({ ioc: '8.8.8.8' });
+    const res = await http.post('/api/detect').send({ ioc: '8.8.8.8' });
+    expect(res.status).toBe(429);
+    expect((await app().http.post('/api/detect').send({ ioc: '8.8.8.8' })).headers['ratelimit-policy']).toContain('q=120');
+  });
+});
