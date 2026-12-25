@@ -40,16 +40,18 @@ function DetectionLine({ detection }) {
  * @param {(text: string) => void} props.onChange
  * @param {(ioc: string) => void} props.onLookup
  * @param {((text: string) => void) | undefined} props.onBulk  undefined: bulk mode not available
- * @param {boolean} props.busy
+ * @param {boolean} props.busy      a single lookup is running
+ * @param {boolean} [props.bulkBusy] a bulk job is running (one at a time from this page)
  */
-export function IocInput({ value, onChange, onLookup, onBulk, busy }) {
+export function IocInput({ value, onChange, onLookup, onBulk, busy, bulkBusy = false }) {
   const id = useId();
   const count = countEntries(value);
   const bulk = count > 1;
   const detection = useDetect(value, !bulk);
 
   const tooMany = bulk && count > BULK_MAX;
-  const disabled = busy || count === 0 || tooMany || (bulk && !onBulk);
+  const working = bulk ? bulkBusy : busy;
+  const disabled = working || count === 0 || tooMany || (bulk && !onBulk);
   const label = bulk ? `Start bulk job (${count} IOCs)` : 'Look up';
 
   function submit(event) {
@@ -87,7 +89,7 @@ export function IocInput({ value, onChange, onLookup, onBulk, busy }) {
           )}
         </div>
         <button type="submit" disabled={disabled}>
-          {busy ? 'Working…' : label}
+          {working ? (bulk ? 'Bulk job running…' : 'Working…') : label}
         </button>
       </div>
     </form>
