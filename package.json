@@ -9,7 +9,7 @@
     "client"
   ],
   "engines": {
-    "node": ">=22"
+    "node": "^22.22.2 || >=24.15.0"
   },
   "scripts": {
     "start": "npm start -w server",
@@ -17,6 +17,7 @@
     "dev:client": "npm run dev -w client",
     "build": "npm run build -w client",
     "lookup": "npm run lookup -w server --",
-    "test": "npm test --workspaces"
+    "test": "npm test --workspaces",
+    "test:coverage": "npm run test:coverage --workspaces"
   }
 }

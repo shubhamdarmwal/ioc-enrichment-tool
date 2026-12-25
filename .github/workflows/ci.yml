@@ -1,0 +1,51 @@
+# ci.yml - runs on every push and pull request: install, test with coverage,
+# and build the web page, on Node 22 and Node 24.
+#
+# Security:
+#  - permissions: the workflow may only READ the code.
+#  - Actions are pinned to an exact commit (the comment says which version),
+#    so a changed tag upstream can't change what runs here. Dependabot
+#    proposes updates.
+#  - No secrets: the tests never call the real threat-intel APIs.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Install (exactly what package-lock.json says)
+        run: npm ci
+
+      - name: Test with coverage (fails below the minimums)
+        run: npm run test:coverage
+
+      - name: Build the web page
+        run: npm run build
