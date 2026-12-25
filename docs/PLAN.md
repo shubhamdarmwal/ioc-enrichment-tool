@@ -12,8 +12,8 @@ A SOC-analyst-style web application: paste an indicator of compromise (IOC), or 
 | 1. IOC type detection + AbuseIPDB lookup in the console | ✅ Done |
 | 2. VirusTotal + OTX, normalized results | ✅ Done |
 | 3. Express API, scoring, caching, bulk jobs, CSV | ✅ Done |
-| 4. React UI | ⏳ Next |
-| 5. Tests, README, screenshots, demo GIF | ⬜ |
+| 4. React UI | ✅ Done |
+| 5. Tests, README, screenshots, demo GIF | ⏳ Next |
 
 ## Default decisions
 
@@ -295,6 +295,8 @@ The numbers above are illustrative.
 **Bulk job details (decided in Phase 3):** input is one block of text (`{ "input": "..." }`) split on newlines, commas and spaces. Duplicates are dropped after refanging; entries that aren't IOCs are listed as `invalid` while the rest run. Up to 3 lookups run at a time per job, sharing the cache and throttles with single lookups. Job ids are random UUIDs. At most 3 jobs run at once (`429` otherwise) and at most 50 are kept. `estimatedSeconds` counts the VirusTotal lookups still needed (not cached) at 4 a minute.
 
 **`/api/detect`** answers `200 { valid: false, reason }` for text that isn't an IOC, because the UI calls it while the user types.
+
+**UI details (decided in Phase 4):** one text box for single and bulk input (the button switches to "Start bulk job (N IOCs)"). Live detection calls `/api/detect` after a 300 ms pause. Bulk progress is checked every 2 s until the job is done or the page closes. A clicked bulk row opens the same verdict card as a single lookup. A line under the input shows each source's limits from `/api/sources/status` ("VirusTotal busy"). The theme follows the system's light or dark setting. Frontend tests use Vitest + React Testing Library + jsdom. No lookup history is stored in the browser. After `npm run build`, Express serves `client/dist` with an `index.html` fallback for non-`/api` paths.
 
 ---
 

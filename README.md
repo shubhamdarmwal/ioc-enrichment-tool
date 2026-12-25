@@ -2,7 +2,7 @@
 
 A SOC-analyst-style tool that takes **indicators of compromise** (IP addresses, domains, URLs, file hashes), enriches them with **free threat-intelligence APIs** (VirusTotal, AbuseIPDB, AlienVault OTX), and returns **one combined, explainable verdict**: Clean, Suspicious, Malicious or Unknown.
 
-> 🚧 **Work in progress: Phase 3 of 5 complete.** A local REST API and the command line both return one combined verdict with plain-language reasons. Bulk lookups run as background jobs and can be downloaded as CSV. The web UI arrives in Phase 4. See the [project plan](docs/PLAN.md).
+> 🚧 **Work in progress: Phase 4 of 5 complete.** A web page, a local REST API and the command line all return one combined verdict with plain-language reasons. Bulk lookups run as background jobs and can be downloaded as CSV. Phase 5 adds CI, screenshots and a demo GIF. See the [project plan](docs/PLAN.md).
 
 ## Features (so far)
 
@@ -19,11 +19,17 @@ A SOC-analyst-style tool that takes **indicators of compromise** (IP addresses, 
 - **REST API** (Express) for single lookups, detection only, bulk jobs and CSV export.
 - **Saves API quota:** results are cached per source (6 h for IPs, domains and URLs, 24 h for hashes), and each source has its own queue that keeps VirusTotal at 4 lookups a minute.
 - **Bulk lookups:** paste up to 50 IOCs. They run as a background job you can check on, and the results download as a CSV that is safe to open in Excel.
-- **384 tests**, using saved sample API answers and fake sources, so they never touch the network.
+- **Web page** (React):
+  - One text box for one IOC or up to 50. While you type a single IOC, it shows the detected type and which sources will check it.
+  - A verdict card with a risk bar, confidence, the "Why?" list and a per-source table.
+  - Bulk mode: a progress bar, a results table that fills in as answers arrive (click a row to see its verdict card), and an Export CSV button.
+  - A line showing each source's limits, e.g. "VirusTotal busy: 6 lookups waiting", so a rate-limited answer is never a surprise.
+  - Follows your computer's light or dark setting.
+- **425 tests** (387 for the server, 38 for the page), using saved sample API answers and fake sources, so they never touch the network.
 
 ## Tech stack
 
-Node.js 22+ (24 LTS recommended), plain JavaScript (ES modules), Express 5, zod, helmet, express-rate-limit, Vitest and supertest. Phase 4 adds React (Vite). The project uses no database and no Docker.
+Node.js 22+ (24 LTS recommended), plain JavaScript (ES modules). Server: Express 5, zod, helmet, express-rate-limit. Page: React 19 and Vite, plain CSS. Tests: Vitest, supertest and React Testing Library. The project uses no database and no Docker.
 
 ## Setup from scratch
 
@@ -58,9 +64,16 @@ npm run lookup -- 8.8.8.8
 npm run lookup -- "1[.]1[.]1[.]1" "hxxps://example[.]com/login" 44d88612fea8a8f36de82e1278abb02f
 npm run lookup -- --detect-only 192.168.1.1 2001:db8::1
 
-# 6. Start the API on http://127.0.0.1:4000
-npm run dev
+# 6. Use the web page while developing (two terminals)
+npm run dev            # terminal 1: the API on http://127.0.0.1:4000
+npm run dev:client     # terminal 2: the page on http://localhost:5173 (open this one)
+
+# ...or build the page once and run everything on one address
+npm run build
+npm start              # page and API on http://127.0.0.1:4000
 ```
+
+In development, Vite forwards the page's `/api` calls to the API. After `npm run build`, the API server serves the page itself.
 
 Without any key, the tool still runs and performs type detection only.
 
@@ -182,6 +195,17 @@ server/
     ├── unit/                 # Vitest unit tests
     ├── integration/          # The whole API, tested with supertest and fake sources
     └── fixtures/             # Sample API answers used by the tests
+client/
+├── index.html
+├── vite.config.js            # Dev proxy: /api -> http://127.0.0.1:4000
+└── src/
+    ├── App.jsx               # The page: input, single result, bulk job
+    ├── api/client.js         # Every call to the API, with safe error messages
+    ├── hooks/                # useDetect, useLookup, useBulkJob, useSourcesStatus
+    ├── components/           # IocInput, VerdictCard, SourceTable, BulkResults, SourceStatus, ...
+    ├── utils/                # Labels, formatting, entry counting
+    ├── styles/global.css     # CSS variables, light and dark
+    └── __tests__/            # React Testing Library tests with a fake API
 docs/PLAN.md                  # Full design plan and roadmap
 ```
 
@@ -196,14 +220,16 @@ docs/PLAN.md                  # Full design plan and roadmap
 - The API sends security headers (helmet: a strict Content-Security-Policy, no framing, `nosniff`), limits request bodies to 50 kB, checks every request with a zod schema, and rate-limits each IP address.
 - **CSV injection protection:** in the CSV export every cell is quoted, and a cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a `'` in front, so a spreadsheet shows it as text instead of running it as a formula.
 - Bulk job ids are random UUIDs, so one person can't guess another's job.
+- **The web page never sees an API key.** Keys stay in `server/.env` (never in a `VITE_` variable, which Vite would send to the browser), and the page only talks to our own API on the same address, so no CORS opening is needed.
+- The page shows IOCs **defanged** and never as links. Text from threat-intel sources is shown as text only (no `dangerouslySetInnerHTML`), vendor links must start with `https://` and open with `rel="noopener noreferrer"`.
 
 ## Roadmap
 
 1. ✅ IOC type detection + AbuseIPDB lookup in the console
 2. ✅ VirusTotal + AlienVault OTX, normalized results
 3. ✅ Express REST API with scoring, caching, throttling, bulk jobs and CSV export
-4. ⬜ React UI with verdict cards and bulk mode
-5. ⬜ Full tests, CI, screenshots and demo GIF
+4. ✅ React UI with verdict cards and bulk mode
+5. ⏳ Full tests, CI, screenshots and demo GIF
 
 ## Disclaimer
 
