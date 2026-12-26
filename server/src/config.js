@@ -36,6 +36,11 @@ function readPort(name, fallback) {
   return port <= 65535 ? port : fallback;
 }
 
+/** true unless the setting is off / false / no / 0. */
+function readOnOff(name) {
+  return !['off', 'false', 'no', '0'].includes(process.env[name]?.trim().toLowerCase());
+}
+
 // Object.freeze stops any other file from changing config at runtime.
 export const config = Object.freeze({
   abuseipdbApiKey: readApiKey('ABUSEIPDB_API_KEY'),
@@ -46,4 +51,7 @@ export const config = Object.freeze({
   // REST API (Phase 3). 127.0.0.1 = reachable from this computer only.
   port: readPort('PORT', 4000),
   host: process.env.HOST?.trim() || '127.0.0.1',
+  // Saved results and limit counts (services/store.js).
+  saveResults: readOnOff('SAVE_RESULTS'),
+  dataFile: fileURLToPath(new URL('../data/iocyou.db', import.meta.url)),
 });

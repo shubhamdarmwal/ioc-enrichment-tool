@@ -17,6 +17,7 @@
     "dev:client": "npm run dev -w client",
     "build": "npm run build -w client",
     "lookup": "npm run lookup -w server --",
+    "clear-saved": "npm run clear-saved -w server",
     "test": "npm test --workspaces",
     "test:coverage": "npm run test:coverage --workspaces"
   }

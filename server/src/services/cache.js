@@ -10,8 +10,8 @@
 //    "re-insert on use" puts used entries at the end and the oldest first.
 //  - Values are copied on the way in and on the way out, so a caller can
 //    never change what is stored by changing the object it got back.
-//  - Everything is lost when the server restarts. That is fine for now
-//    (PLAN: MongoDB is an optional later step).
+//  - Everything is lost when the program stops. store.js has a cache with the
+//    same methods that keeps its entries in a file; this one is the fallback.
 
 import { IOC_TYPES } from '../ioc/detect.js';
 

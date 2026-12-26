@@ -10,12 +10,18 @@
 import { config } from './config.js';
 import { createApp } from './app.js';
 import { SOURCES } from './sources/index.js';
+import { createThrottles } from './services/throttle.js';
+import { openStore } from './services/store.js';
 import { fileURLToPath } from 'node:url';
 
 // The built web page, if `npm run build` has been run.
 const CLIENT_DIR = fileURLToPath(new URL('../../client/dist', import.meta.url));
 
-const app = createApp({ keys: config, timeoutMs: config.requestTimeoutMs, clientDir: CLIENT_DIR });
+// Saved results and limit counts. null = switched off or not usable: createApp then uses memory.
+const store = config.saveResults ? await openStore({ file: config.dataFile, onProblem: console.error }) : null;
+const saved = store ? { cache: store.cache, throttles: createThrottles(SOURCES, { stateFor: store.limitState }) } : {};
+
+const app = createApp({ keys: config, timeoutMs: config.requestTimeoutMs, clientDir: CLIENT_DIR, ...saved });
 
 const server = app.listen(config.port, config.host, () => {
   console.log(`IOCyou API listening on http://${config.host}:${config.port}`);
