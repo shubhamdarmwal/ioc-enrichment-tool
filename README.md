@@ -1,14 +1,39 @@
-# IOC Enrichment Tool
+# IOCyou: IOC lookup and enrichment for SOC analysts
 
-[![CI](https://github.com/shubhamdarmwal/ioc-enrichment-tool/actions/workflows/ci.yml/badge.svg)](https://github.com/shubhamdarmwal/ioc-enrichment-tool/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](#license)
-[![Node.js 22.22+ or 24.15+](https://img.shields.io/badge/node-22.22%2B%20%7C%2024.15%2B-339933.svg)](https://nodejs.org/)
+[![CI](https://github.com/shubhamdarmwal/iocyou/actions/workflows/ci.yml/badge.svg)](https://github.com/shubhamdarmwal/iocyou/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Node.js 22.22.2+ or 24.15+](https://img.shields.io/badge/node-22.22.2%2B%20%7C%2024.15%2B-339933.svg)](https://nodejs.org/)
 
-A SOC-analyst-style tool: paste **indicators of compromise** (IP addresses, domains, URLs, file hashes) and get **one combined, explainable verdict** (Clean, Suspicious, Malicious or Unknown) from four **free threat-intelligence APIs**: VirusTotal, AbuseIPDB, AlienVault OTX and URLhaus. Instead of five browser tabs per IP, one page shows what each source says, how they were weighed, and why.
+**Four threat intelligence sources. One clear verdict.**
 
-![Demo: a single lookup, then a bulk job of five IOCs](docs/images/demo.gif)
+Paste an IP address, domain, URL or file hash. IOCyou checks VirusTotal, AbuseIPDB, AlienVault OTX and URLhaus, then gives you one verdict (Clean, Suspicious, Malicious or Unknown) with the reasons. Instead of four browser tabs per IOC (indicator of compromise), you get one page. It is built for SOC analysts, and for anyone learning how alert triage works.
 
-*Recorded with v1.0.0, before URLhaus was added.*
+*Say it out loud: "I-O-C you" = "I see you".*
+
+![Demo: a file hash lookup, then a bulk job of five entries](docs/images/demo.gif)
+
+## Contents
+
+| 🚀 Get started | 🔍 Explore | 🛠️ Under the hood | 🤝 Community |
+| :--- | :--- | :--- | :--- |
+| [Quick start](#quick-start) | [Features](#features) | [Testing](#testing) | [Contributing](#contributing) |
+| [Full setup](#full-setup) | [Screenshots](#screenshots) | [Project structure](#project-structure) | [Support the project](#support-the-project) |
+| [Usage](#usage) | [How it works](#how-it-works) | [Limitations](#limitations) | [Disclaimer](#disclaimer) |
+| [Safe demo indicators](#safe-demo-indicators) | [Security highlights](#security-highlights) | [Future work](#future-work) | [License](#license) |
+
+## Quick start
+
+You need [Node.js](https://nodejs.org/) 24.15+ (or 22.22.2+) and Git.
+
+```bash
+git clone https://github.com/shubhamdarmwal/iocyou.git
+cd iocyou
+npm install
+npm run build
+npm start
+```
+
+Open <http://127.0.0.1:4000> and paste an IOC. It starts without any API keys, but every verdict is *Unknown* until you add at least one free key: see [Full setup](#full-setup).
 
 ## Features
 
@@ -18,7 +43,7 @@ A SOC-analyst-style tool: paste **indicators of compromise** (IP addresses, doma
 - **"No data" is never "clean":** an IOC no source knows is *Unknown*.
 - **One broken source never breaks the rest:** a bad key, timeout or used-up quota shows in that source's row, and the others still answer.
 - **Private addresses stay private:** internal and reserved IPs are recognised and never sent to any API.
-- **Lives within free-tier limits:** results are cached per source, and each source has its own queue (VirusTotal: 4 a minute, 500 a day).
+- **Lives within free-tier limits:** the web page and API cache results per source, and keep to each source's limits (VirusTotal: 4 a minute, 500 a day). The command line does not do this yet.
 - **Bulk mode:** up to 50 IOCs run as a background job; the table fills in as results arrive, and results download as an Excel-safe CSV.
 - **Three ways to use it:** a React web page, a REST API and a command line.
 - **483 tests** (server and page) with about 97% line coverage, run by CI on Node 22 and 24.
@@ -34,88 +59,6 @@ A SOC-analyst-style tool: paste **indicators of compromise** (IP addresses, doma
 **Bulk job:**
 
 ![Bulk job table with six results](docs/images/bulk-table.png)
-
-## How it works
-
-```mermaid
-flowchart LR
-    P[Web page / CLI] --> A[Express API<br/>validation · rate limits]
-    A --> D[Refang + detect type]
-    D --> C{Cache}
-    C --> Q[Per-source throttles]
-    Q --> VT[VirusTotal] & AB[AbuseIPDB] & OTX[AlienVault OTX] & UH[URLhaus]
-    VT & AB & OTX & UH --> N[Normalize]
-    N --> S[Score + reasons]
-    S --> P
-```
-
-More in [docs/architecture.md](docs/architecture.md).
-
-**Scoring in short:** each source gets a sub-score from 0 to 100. They're averaged with weights VirusTotal 0.5, AbuseIPDB 0.3, OTX 0.2 and URLhaus 0.3, re-normalized over the sources that had data. Overrides catch strong signals: 10+ VirusTotal engines, a link URLhaus lists as online, or 2 malicious sources mean at least Malicious, and an allow-list with 0 VirusTotal detections means at most Suspicious. Bands: Clean 0–24, Suspicious 25–59, Malicious 60+. Full rules and worked examples: [docs/scoring.md](docs/scoring.md).
-
-![The "Why?" panel for the EICAR test file](docs/images/why-panel.png)
-
-## Security highlights
-
-- **No SSRF:** user-supplied URLs are only parsed, never fetched. Only four hard-coded API hosts are contacted, over https, with redirects refused.
-- **Read-only:** nothing is ever submitted to a vendor for a new scan.
-- **Keys stay on the server:** in git-ignored `server/.env`, sent only in headers, never logged, returned or sent to the browser.
-- **Safe display:** IOCs are shown defanged and never as links; third-party text is rendered as text only; vendor links must be https.
-- **Hardened API:** helmet headers with a strict CSP, a 50 kB body limit, zod validation, per-IP rate limits, and error messages written by us.
-- **CSV-injection protection** in exports, and random UUIDs for bulk jobs.
-
-The full threat model is in [docs/security.md](docs/security.md).
-
-## Setup from scratch
-
-**Prerequisites:** [Node.js](https://nodejs.org/) 24 (recommended, 24.15+) or 22.22+, and Git.
-
-```bash
-# 1. Clone and install
-git clone https://github.com/shubhamdarmwal/ioc-enrichment-tool.git
-cd ioc-enrichment-tool
-npm install
-
-# 2. Create your local environment file (it is git-ignored)
-cp server/.env.example server/.env        # Windows PowerShell: Copy-Item server/.env.example server/.env
-```
-
-3. Get free API keys and paste each into `server/.env` (no quotes, no spaces):
-
-| Source | Sign up | Where the key is | `.env` line |
-|---|---|---|---|
-| VirusTotal | <https://www.virustotal.com/gui/join-us> | Profile picture → **API key** | `VIRUSTOTAL_API_KEY=...` |
-| AbuseIPDB | <https://www.abuseipdb.com/register> | **Account → API → Create Key** | `ABUSEIPDB_API_KEY=...` |
-| AlienVault OTX | <https://otx.alienvault.com/> | **Settings → OTX Key** | `OTX_API_KEY=...` |
-| URLhaus | <https://auth.abuse.ch/> | Sign in, then create an **Auth-Key** | `URLHAUS_API_KEY=...` |
-
-Each key is optional. A source without a key shows `skipped`.
-
-```bash
-# 4. Run the tests
-npm test
-
-# 5. Try the command line
-npm run lookup -- 8.8.8.8
-npm run lookup -- "1[.]1[.]1[.]1" "hxxps://example[.]com/login" 44d88612fea8a8f36de82e1278abb02f
-npm run lookup -- --detect-only 192.168.1.1 2001:db8::1
-
-# 6. Use the web page while developing (two terminals)
-npm run dev            # terminal 1: the API on http://127.0.0.1:4000
-npm run dev:client     # terminal 2: the page on http://localhost:5173 (open this one)
-
-# ...or build the page once and run everything on one address
-npm run build
-npm start              # page and API on http://127.0.0.1:4000
-```
-
-In development, Vite forwards the page's `/api` calls to the API. After `npm run build`, the API server serves the page itself.
-
-Without any key, the tool still runs and performs type detection only.
-
-**Free-tier limits:** VirusTotal allows 4 requests a minute and 500 a day (non-commercial use only), AbuseIPDB 1,000 checks a day, and OTX publishes no hard limit. URLhaus is free for not-for-profit use under a fair-use policy without a published number, so the tool keeps itself to 30 lookups a minute. The API waits for VirusTotal's turn by itself. A single lookup waits at most 10 seconds and otherwise says "try again in N seconds"; a bulk job waits as long as it needs.
-
-> **Tip (Windows):** wrap IOCs in double quotes. Characters such as `&` or `?` in URLs have special meaning in the shell.
 
 ## Usage
 
@@ -169,6 +112,90 @@ Full reference with every field and status code: [docs/api.md](docs/api.md).
 | `example.com` | Reserved example domain (RFC 2606) |
 | `192.0.2.10`, `198.51.100.7`, `2001:db8::1` | Documentation IP ranges, detected but never sent to APIs |
 
+## Full setup
+
+**Prerequisites:** [Node.js](https://nodejs.org/) 24 (recommended, 24.15+) or 22.22.2+, and Git.
+
+```bash
+# 1. Clone and install
+git clone https://github.com/shubhamdarmwal/iocyou.git
+cd iocyou
+npm install
+
+# 2. Create your local environment file (it is git-ignored)
+cp server/.env.example server/.env        # Windows PowerShell: Copy-Item server/.env.example server/.env
+```
+
+3. Get free API keys and paste each into `server/.env` (no quotes, no spaces):
+
+| Source | Sign up | Where the key is | `.env` line |
+|---|---|---|---|
+| VirusTotal | <https://www.virustotal.com/gui/join-us> | Profile picture → **API key** | `VIRUSTOTAL_API_KEY=...` |
+| AbuseIPDB | <https://www.abuseipdb.com/register> | **Account → API → Create Key** | `ABUSEIPDB_API_KEY=...` |
+| AlienVault OTX | <https://otx.alienvault.com/> | **Settings → OTX Key** | `OTX_API_KEY=...` |
+| URLhaus | <https://auth.abuse.ch/> | Sign in, then create an **Auth-Key** | `URLHAUS_API_KEY=...` |
+
+Each key is optional. A source without a key shows `skipped`, which can lower the confidence of a verdict by one step.
+
+```bash
+# 4. Run the tests
+npm test
+
+# 5. Try the command line
+npm run lookup -- 8.8.8.8
+npm run lookup -- "1[.]1[.]1[.]1" "hxxps://example[.]com/login" 44d88612fea8a8f36de82e1278abb02f
+npm run lookup -- --detect-only 192.168.1.1 2001:db8::1
+
+# 6. Use the web page while developing (two terminals)
+npm run dev            # terminal 1: the API on http://127.0.0.1:4000
+npm run dev:client     # terminal 2: the page on http://localhost:5173 (open this one)
+
+# ...or build the page once and run everything on one address
+npm run build
+npm start              # page and API on http://127.0.0.1:4000
+```
+
+In development, Vite forwards the page's `/api` calls to the API. After `npm run build`, the API server serves the page itself.
+
+Without any key, the command line only detects the IOC type, and the web page answers *Unknown* with every source `skipped`.
+
+**Free-tier limits:** VirusTotal allows 4 requests a minute and 500 a day (non-commercial use only), AbuseIPDB 1,000 checks a day, and OTX publishes no hard limit. URLhaus is free for not-for-profit use under a fair-use policy without a published number, so the tool keeps itself to 30 lookups a minute. The API waits for VirusTotal's turn by itself; the command line does not, so look up at most 4 IOCs a minute with it. A single lookup waits at most 10 seconds and otherwise says "try again in N seconds"; a bulk job waits as long as it needs.
+
+> **Tip (Windows):** wrap IOCs in double quotes. Characters such as `&` or `?` in URLs have special meaning in the shell.
+
+## How it works
+
+```mermaid
+flowchart LR
+    P[Web page] --> A[Express API<br/>validation · rate limits]
+    A --> D[Refang + detect type]
+    D --> C{Cache}
+    C --> Q[Per-source throttles]
+    Q --> VT[VirusTotal] & AB[AbuseIPDB] & OTX[AlienVault OTX] & UH[URLhaus]
+    VT & AB & OTX & UH --> N[Normalize]
+    N --> S[Score + reasons]
+    S --> P
+```
+
+The command line uses the same detection, sources and scoring, but calls them directly: no API, cache or limits.
+
+More in [docs/architecture.md](docs/architecture.md).
+
+**Scoring in short:** each source gets a sub-score from 0 to 100. They're averaged with weights VirusTotal 0.5, AbuseIPDB 0.3, OTX 0.2 and URLhaus 0.3, re-normalized over the sources that had data. Overrides catch strong signals: 10+ VirusTotal engines, a link URLhaus lists as online, or 2 malicious sources mean at least Malicious, and an allow-list with 0 VirusTotal detections means at most Suspicious. Bands: Clean 0–24, Suspicious 25–59, Malicious 60+. Full rules and worked examples: [docs/scoring.md](docs/scoring.md).
+
+![The "Why?" panel for the EICAR test file](docs/images/why-panel.png)
+
+## Security highlights
+
+- **No SSRF:** user-supplied URLs are only parsed, never fetched. Only four hard-coded API hosts are contacted, over https, with redirects refused.
+- **Read-only:** nothing is ever submitted to a vendor for a new scan.
+- **Keys stay on the server:** in git-ignored `server/.env`, sent only in headers, never logged, returned or sent to the browser.
+- **Safe display:** the web page shows IOCs defanged and never as links (the command line prints the real value); third-party text is rendered as text only; vendor links must be https.
+- **Hardened API:** helmet headers with a strict CSP, a 50 kB body limit, zod validation, per-IP rate limits, and error messages written by us.
+- **CSV-injection protection** in exports, and random UUIDs for bulk jobs.
+
+The full threat model is in [docs/security.md](docs/security.md).
+
 ## Testing
 
 ```bash
@@ -178,9 +205,27 @@ npm run test:coverage   # the same, with a coverage report; fails below the mini
 
 - The tests never touch the network: sources are tested against saved sample answers, the API with fake sources, and the page with a fake `fetch`.
 - About 97% of lines are covered. CI fails below 95% (server) or 90% (page).
-- [CI](.github/workflows/ci.yml) runs the tests with coverage and builds the page on Node 22 and 24, for every push and pull request.
+- [CI](.github/workflows/ci.yml) runs the tests with coverage and builds the page on Node 22 and 24, for every pull request and every push to `main`.
+
+## Limitations
+
+- **In memory only:** the cache, the throttle counts and bulk jobs are lost when the server restarts.
+- **Free-tier speed:** VirusTotal allows 4 lookups a minute, so 50 new hashes take about 13 minutes. VirusTotal's free API is for non-commercial use only.
+- **One user, one computer:** there are no accounts, and the server listens on `127.0.0.1` only.
+- **Four sources:** no other feeds are checked yet. URLhaus doesn't cover IPv6 or SHA1, and matches links exactly.
+
+## Future work
+
+- More sources: MalwareBazaar, ThreatFox, GreyNoise
+- Lookup history and persistent jobs in MongoDB
+- STIX 2.1 / MISP export
+- Pulling IOCs out of free text, such as a pasted report
+- A short AI-written summary per IOC (built from normalized data only, treating third-party text as a prompt-injection risk)
 
 ## Project structure
+
+<details>
+<summary>Show the folders and files</summary>
 
 ```
 server/
@@ -232,22 +277,19 @@ docs/
 .github/
 ├── workflows/ci.yml          # Tests, coverage and build on Node 22 and 24
 └── dependabot.yml            # Monthly dependency updates
+CONTRIBUTING.md               # How to help
+LICENSE                       # MIT
 ```
 
-## Limitations
+</details>
 
-- **In memory only:** the cache, the throttle counts and bulk jobs are lost when the server restarts.
-- **Free-tier speed:** VirusTotal allows 4 lookups a minute, so 50 new hashes take about 13 minutes. VirusTotal's free API is for non-commercial use only.
-- **One user, one computer:** there are no accounts, and the server listens on `127.0.0.1` only.
-- **Four sources:** no other feeds are checked yet. URLhaus doesn't cover IPv6 or SHA1, and matches links exactly.
+## Contributing
 
-## Future work
+Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to run the tests and how to add a source. Please don't post API keys or real company data in an issue.
 
-- More sources: MalwareBazaar, ThreatFox, GreyNoise
-- Lookup history and persistent jobs in MongoDB
-- STIX 2.1 / MISP export
-- Pulling IOCs out of free text, such as a pasted report
-- A short AI-written summary per IOC (built from normalized data only, treating third-party text as a prompt-injection risk)
+## Support the project
+
+If IOCyou saved you some time, a star helps other analysts find it. Questions and feedback are welcome in the [issues](https://github.com/shubhamdarmwal/iocyou/issues).
 
 ## Disclaimer
 
@@ -255,26 +297,4 @@ For educational and portfolio use. Respect each provider's terms of service; for
 
 ## License
 
-This project is released under the MIT License:
-
-```text
-Copyright (c) 2026 shubhamdarmwal
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
+[MIT](LICENSE). Copyright (c) 2026 shubhamdarmwal.
