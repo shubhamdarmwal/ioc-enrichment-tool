@@ -1,0 +1,12 @@
+{
+  "query_status": "ok",
+  "urlhaus_reference": "https://urlhaus.abuse.ch/host/bad-example.test/",
+  "firstseen": "2026-12-01 10:00:00 UTC",
+  "url_count": "3",
+  "blacklists": { "spamhaus_dbl": "abused_legit_malware", "surbl": "not listed" },
+  "urls": [
+    { "id": "1000001", "url": "http://bad-example.test/invoice.exe", "url_status": "online", "threat": "malware_download", "tags": ["emotet", "exe"] },
+    { "id": "1000002", "url": "http://bad-example.test/a.doc", "url_status": "offline", "threat": "malware_download", "tags": ["emotet", "doc"] },
+    { "id": "1000003", "url": "http://bad-example.test/b.doc", "url_status": "offline", "threat": "malware_download", "tags": null }
+  ]
+}

@@ -14,6 +14,7 @@ import {
   VIRUSTOTAL_BANDS,
   VIRUSTOTAL_SUSPICIOUS_ONLY,
   OTX_BANDS,
+  URLHAUS_SCORES,
   WEIGHTS,
   VT_OVERRIDE_MIN_ENGINES,
   MALICIOUS_SOURCES_OVERRIDE,
@@ -25,7 +26,7 @@ const SUSPICIOUS = 'suspicious';
 const MALICIOUS = 'malicious';
 const UNKNOWN = 'unknown';
 
-const LABELS = { virustotal: 'VirusTotal', abuseipdb: 'AbuseIPDB', otx: 'AlienVault OTX' };
+const LABELS = { virustotal: 'VirusTotal', abuseipdb: 'AbuseIPDB', otx: 'AlienVault OTX', urlhaus: 'URLhaus' };
 const labelOf = (id) => LABELS[id] ?? id;
 
 /** Statuses that mean "we wanted an answer but did not get one". They lower confidence. */
@@ -64,6 +65,17 @@ export function otxSubScore({ pulseCount, allowListed }) {
 /** AbuseIPDB confidence score is used directly; whitelisted -> 0. */
 export function abuseipdbSubScore({ abuseConfidenceScore, isWhitelisted }) {
   return isWhitelisted ? 0 : abuseConfidenceScore;
+}
+
+/**
+ * URLhaus listing -> sub-score. Only call this for something that IS listed.
+ * @param {object} listing
+ * @param {'url'|'host'|'file'} listing.kind
+ * @param {boolean} [listing.online]  is the link (or any link on the host) still online?
+ */
+export function urlhausSubScore({ kind, online = false }) {
+  if (kind === 'file') return URLHAUS_SCORES.file;
+  return online ? URLHAUS_SCORES[kind].online : URLHAUS_SCORES[kind].notOnline;
 }
 
 // ---------- combined verdict ----------
@@ -136,6 +148,12 @@ export function scoreResults(results) {
   if (vtMalicious !== null && vtMalicious >= VT_OVERRIDE_MIN_ENGINES) {
     raiseToMalicious();
     reasons.push(`Override: ${vtMalicious} VirusTotal engines flag it (${VT_OVERRIDE_MIN_ENGINES}+) -> at least Malicious.`);
+  }
+  // A brand-new malware link is often on URLhaus before any VirusTotal engine flags it.
+  const urlhaus = results.find((r) => r.source === 'urlhaus' && r.status === 'ok');
+  if (urlhaus?.details?.kind === 'url' && urlhaus.details.urlStatus === 'online') {
+    raiseToMalicious();
+    reasons.push('Override: URLhaus lists this exact link as spreading malware right now -> at least Malicious.');
   }
   const inMaliciousBand = withData.filter((r) => r.score >= VERDICT_BANDS.MALICIOUS_FROM);
   if (inMaliciousBand.length >= MALICIOUS_SOURCES_OVERRIDE) {

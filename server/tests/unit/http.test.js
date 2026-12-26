@@ -44,6 +44,28 @@ describe('fetchJson', () => {
     expect(init.signal).toBeInstanceOf(AbortSignal);
   });
 
+  it('sends a GET without a body by default', async () => {
+    const fetchMock = stubFetch(reply(200));
+    await fetchJson(URL_OK, OPTS);
+    const [, init] = fetchMock.mock.calls[0];
+    expect(init.method).toBe('GET');
+    expect(init.body).toBeUndefined();
+  });
+
+  it('sends form fields as an encoded POST body, and again on a retry', async () => {
+    const fetchMock = stubFetch(reply(503), reply(200, { ok: 1 }));
+    const value = 'http://bad.test/?a=1&host=other';
+    const res = await fetchJson('https://urlhaus-api.abuse.ch/v1/url/', { ...OPTS, form: { url: value } });
+    expect(res.ok).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    for (const [, init] of fetchMock.mock.calls) {
+      expect(init.method).toBe('POST');
+      expect(init.redirect).toBe('error');
+      // One field only: the & inside the value did not create a second one.
+      expect([...new URLSearchParams(String(init.body))]).toEqual([['url', value]]);
+    }
+  });
+
   it.each([401, 403])('maps HTTP %i to auth_error and names the env variable', async (code) => {
     stubFetch(reply(code));
     const res = await fetchJson(URL_OK, { ...OPTS, headers: { 'x-apikey': SECRET } });

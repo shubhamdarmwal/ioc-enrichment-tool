@@ -73,6 +73,13 @@ describe('jobToCsv', () => {
     ],
   };
 
+  it('includes URLhaus in the real export, after the older sources', () => {
+    expect(jobCsvHeader().slice(8, -3)).toEqual([
+      'virustotal_status', 'virustotal_score', 'abuseipdb_status', 'abuseipdb_score',
+      'otx_status', 'otx_score', 'urlhaus_status', 'urlhaus_score',
+    ]);
+  });
+
   it('has one status and one score column per source', () => {
     expect(jobCsvHeader(SOURCES)).toEqual([
       'input', 'ioc', 'ioc_defanged', 'type', 'row_status', 'verdict', 'risk_score', 'confidence',

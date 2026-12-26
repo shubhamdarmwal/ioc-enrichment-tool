@@ -18,7 +18,7 @@ import { STATUS, ERROR_CODE, safeError } from './errors.js';
 
 /** The only hosts this app ever talks to. Add a host here when adding a source. */
 export const ALLOWED_HOSTS = Object.freeze(
-  new Set(['api.abuseipdb.com', 'www.virustotal.com', 'otx.alienvault.com']),
+  new Set(['api.abuseipdb.com', 'www.virustotal.com', 'otx.alienvault.com', 'urlhaus-api.abuse.ch']),
 );
 
 const DEFAULT_TIMEOUT_MS = 8000;
@@ -45,7 +45,11 @@ function jitterDelay(baseMs) {
 }
 
 /**
- * GET a JSON document from a threat-intel API.
+ * Ask a threat-intel API a question and read its JSON answer.
+ *
+ * Most APIs use GET (the question is in the address). URLhaus uses POST (the
+ * question is sent as form data): pass `form` for that. Both only READ data,
+ * so retrying either one is safe.
  *
  * Retries ONCE, only when a retry can help: network errors and HTTP 5xx.
  * It never retries 4xx (our fault or a quota) or timeouts (the API is slow,
@@ -56,6 +60,7 @@ function jitterDelay(baseMs) {
  * @param {string} options.sourceLabel   name for messages, e.g. "VirusTotal"
  * @param {string} [options.keyEnvName]  e.g. "VIRUSTOTAL_API_KEY", named in auth errors
  * @param {object} [options.headers]
+ * @param {Record<string, string>} [options.form]  send these fields as a POST form instead of a GET
  * @param {number} [options.timeoutMs=8000]
  * @param {number} [options.retries=1]
  * @param {number} [options.retryBaseMs=500]  tests set this to 0
@@ -69,6 +74,7 @@ export async function fetchJson(url, options) {
     sourceLabel,
     keyEnvName,
     headers = {},
+    form = null,
     timeoutMs = DEFAULT_TIMEOUT_MS,
     retries = 1,
     retryBaseMs = 500,
@@ -82,7 +88,7 @@ export async function fetchJson(url, options) {
 
   let attempt = 0;
   for (;;) {
-    const result = await fetchOnce(target, { sourceLabel, keyEnvName, headers, timeoutMs });
+    const result = await fetchOnce(target, { sourceLabel, keyEnvName, headers, form, timeoutMs });
     const canRetry = result.retryable && attempt < retries;
     if (!canRetry) {
       delete result.retryable;
@@ -97,11 +103,15 @@ function failure(status, code, message, { httpStatus = null, latencyMs = null, r
   return { ok: false, status, error: safeError(code, message, extra), httpStatus, latencyMs, retryable };
 }
 
-async function fetchOnce(target, { sourceLabel, keyEnvName, headers, timeoutMs }) {
+async function fetchOnce(target, { sourceLabel, keyEnvName, headers, form, timeoutMs }) {
   const startedAt = Date.now();
   let response;
   try {
     response = await fetch(target, {
+      method: form ? 'POST' : 'GET',
+      // URLSearchParams encodes every value, so an IOC containing & or =
+      // can't add extra form fields. fetch sets the Content-Type itself.
+      body: form ? new URLSearchParams(form) : undefined,
       headers: { Accept: 'application/json', ...headers },
       signal: AbortSignal.timeout(timeoutMs),
       redirect: 'error',

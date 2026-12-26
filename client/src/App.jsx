@@ -26,7 +26,7 @@ export function App() {
     <div className="page">
       <header className="page-head">
         <h1>IOC Enrichment Tool</h1>
-        <p className="muted">One verdict from VirusTotal, AbuseIPDB and AlienVault OTX, with the reasons behind it.</p>
+        <p className="muted">One verdict from VirusTotal, AbuseIPDB, AlienVault OTX and URLhaus, with the reasons behind it.</p>
       </header>
 
       <main>

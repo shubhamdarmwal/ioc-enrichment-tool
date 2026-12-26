@@ -56,7 +56,7 @@ Refang + type detection. Calls no threat-intel API and costs no quota; the page 
   "value": "https://evil.com/login", "defanged": "hxxps://evil[.]com/login",
   "notes": ["Defanged notation was converted back to normal form."], "reservedRange": null,
   "host": "evil.com", "hostType": "domain",
-  "sources": [{ "id": "virustotal", "label": "VirusTotal" }, { "id": "otx", "label": "AlienVault OTX" }]
+  "sources": [{ "id": "virustotal", "label": "VirusTotal" }, { "id": "otx", "label": "AlienVault OTX" }, { "id": "urlhaus", "label": "URLhaus" }]
 }
 ```
 
@@ -101,7 +101,7 @@ Text that isn't an IOC also gets `200`: `{ "valid": false, "original": "hello", 
 
 - Duplicates are dropped after refanging (`8[.]8[.]8[.]8` = `8.8.8.8`). Entries that aren't IOCs are listed as `invalid` and the rest still run.
 - At most 50 IOCs (`400`), at least one valid (`422`), at most 3 jobs running at once (`429`).
-- `estimatedSeconds` counts the VirusTotal lookups still needed (not cached) at 4 a minute.
+- `estimatedSeconds` counts the lookups still needed (not cached) at each source's limit and uses the slowest source, usually VirusTotal at 4 a minute.
 - Job ids are random UUIDs. Finished jobs are deleted after 1 hour; at most 50 are kept.
 
 ## GET /api/jobs/:id
@@ -138,7 +138,9 @@ Numbers only, never keys or IOCs. `throttle` is `null` for sources without limit
   "sources": [
     { "id": "virustotal", "label": "VirusTotal", "configured": true,
       "throttle": { "perMinute": 4, "perDay": 500, "usedLastMinute": 3, "waiting": 0, "usedToday": 120, "pausedForSec": 0 } },
-    { "id": "otx", "label": "AlienVault OTX", "configured": true, "throttle": null }
+    { "id": "otx", "label": "AlienVault OTX", "configured": true, "throttle": null },
+    { "id": "urlhaus", "label": "URLhaus", "configured": true,
+      "throttle": { "perMinute": 30, "perDay": null, "usedLastMinute": 1, "waiting": 0, "usedToday": 12, "pausedForSec": 0 } }
   ]
 }
 ```

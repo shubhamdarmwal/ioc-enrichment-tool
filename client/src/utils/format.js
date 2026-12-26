@@ -5,6 +5,7 @@ export const SOURCE_LABELS = Object.freeze({
   virustotal: 'VirusTotal',
   abuseipdb: 'AbuseIPDB',
   otx: 'AlienVault OTX',
+  urlhaus: 'URLhaus',
 });
 
 export function sourceLabel(id) {

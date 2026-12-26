@@ -26,17 +26,18 @@ function fakeSource(id, supports, impl) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('SOURCES / sourcesFor', () => {
-  it('lists VirusTotal, AbuseIPDB and OTX in display order', () => {
-    expect(SOURCES.map((s) => s.id)).toEqual(['virustotal', 'abuseipdb', 'otx']);
+  it('lists the sources in display order', () => {
+    expect(SOURCES.map((s) => s.id)).toEqual(['virustotal', 'abuseipdb', 'otx', 'urlhaus']);
   });
 
   it.each([
-    ['ipv4', ['virustotal', 'abuseipdb', 'otx']],
+    ['ipv4', ['virustotal', 'abuseipdb', 'otx', 'urlhaus']],
     ['ipv6', ['virustotal', 'abuseipdb', 'otx']],
-    ['domain', ['virustotal', 'otx']],
-    ['url', ['virustotal', 'otx']],
-    ['md5', ['virustotal', 'otx']],
-    ['sha256', ['virustotal', 'otx']],
+    ['domain', ['virustotal', 'otx', 'urlhaus']],
+    ['url', ['virustotal', 'otx', 'urlhaus']],
+    ['md5', ['virustotal', 'otx', 'urlhaus']],
+    ['sha1', ['virustotal', 'otx']],
+    ['sha256', ['virustotal', 'otx', 'urlhaus']],
   ])('%s is checked by %j', (type, ids) => {
     expect(sourcesFor(type).map((s) => s.id)).toEqual(ids);
   });
@@ -109,7 +110,7 @@ describe('lookupAll', () => {
     expect(results[2]).toMatchObject({ source: 'fine', status: 'ok' });
   });
 
-  it('with the real sources: one bad key does not break the other two', async () => {
+  it('with the real sources: one bad key does not break the others', async () => {
     // Route each request by host to a saved answer; VirusTotal rejects its key.
     vi.stubGlobal(
       'fetch',
@@ -118,12 +119,13 @@ describe('lookupAll', () => {
         if (host === 'www.virustotal.com') return new Response('{}', { status: 401 });
         if (host === 'api.abuseipdb.com') return new Response(fixture('abuseipdb/whitelisted'), { status: 200 });
         if (host === 'otx.alienvault.com') return new Response(fixture('otx/ip-allowlisted'), { status: 200 });
+        if (host === 'urlhaus-api.abuse.ch') return new Response('{"query_status":"no_results"}', { status: 200 });
         throw new Error(`unexpected host ${host}`);
       }),
     );
 
     const results = await lookupAll(ioc('8.8.8.8'), {
-      keys: { virustotalApiKey: 'bad', abuseipdbApiKey: 'good', otxApiKey: 'good' },
+      keys: { virustotalApiKey: 'bad', abuseipdbApiKey: 'good', otxApiKey: 'good', urlhausApiKey: 'good' },
       retryBaseMs: 0,
     });
 
@@ -131,6 +133,7 @@ describe('lookupAll', () => {
       ['virustotal', 'auth_error', 'unknown'],
       ['abuseipdb', 'ok', 'clean'],
       ['otx', 'ok', 'clean'],
+      ['urlhaus', 'not_found', 'unknown'],
     ]);
     expect(results[0].summary).toContain('VIRUSTOTAL_API_KEY');
   });
@@ -145,6 +148,7 @@ describe('lookupAll', () => {
       ['virustotal', 'skipped'],
       ['abuseipdb', 'unsupported'],
       ['otx', 'ok'],
+      ['urlhaus', 'skipped'],
     ]);
     expect(fetchMock).toHaveBeenCalledTimes(1); // only OTX was asked
   });
@@ -238,11 +242,12 @@ describe('lookupAll with throttles', async () => {
   const limited = (id, limits, impl) => ({ ...fakeSource(id, ['ipv4'], impl), limits });
   const keys = { vtKey: 'k', abKey: 'k' };
 
-  it('keeps the published free-tier limits on the real sources', () => {
+  it('keeps the free-tier limits (and our own for URLhaus) on the real sources', () => {
     expect(Object.fromEntries(SOURCES.map((s) => [s.id, s.limits ?? null]))).toEqual({
       virustotal: { perMinute: 4, perDay: 500 },
       abuseipdb: { perDay: 1000 },
       otx: null,
+      urlhaus: { perMinute: 30 },
     });
   });
 

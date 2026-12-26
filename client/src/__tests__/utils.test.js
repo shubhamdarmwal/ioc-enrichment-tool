@@ -34,6 +34,7 @@ describe('format helpers', () => {
 
   it('names sources and types, and falls back to the raw id', () => {
     expect(sourceLabel('otx')).toBe('AlienVault OTX');
+    expect(sourceLabel('urlhaus')).toBe('URLhaus');
     expect(sourceLabel('shodan')).toBe('shodan');
     expect(typeLabel('sha256')).toBe('SHA256 hash');
   });

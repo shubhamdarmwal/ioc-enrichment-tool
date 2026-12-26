@@ -308,7 +308,7 @@ describe('throttling', () => {
 
   it('the app builds throttles from the real SOURCES by default', async () => {
     const res = await request(createApp({ keys: {} })).get('/api/sources/status');
-    expect(res.body.sources.map((s) => s.throttle?.perMinute ?? null)).toEqual([4, null, null]);
+    expect(res.body.sources.map((s) => s.throttle?.perMinute ?? null)).toEqual([4, null, null, 30]);
   });
 
   it('single lookups wait at most 10 seconds by default', async () => {
