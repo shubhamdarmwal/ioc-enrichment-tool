@@ -513,7 +513,7 @@ describe('POST /api/detect', () => {
 describe('serving the built web page', () => {
   function builtPage() {
     const dir = mkdtempSync(path.join(tmpdir(), 'ioc-client-'));
-    writeFileSync(path.join(dir, 'index.html'), '<!doctype html><title>IOC Enrichment Tool</title>');
+    writeFileSync(path.join(dir, 'index.html'), '<!doctype html><title>IOCyou</title>');
     writeFileSync(path.join(dir, 'app.js'), 'console.log(1)');
     return dir;
   }
@@ -523,14 +523,14 @@ describe('serving the built web page', () => {
     const page = await http.get('/');
     expect(page.status).toBe(200);
     expect(page.headers['content-type']).toMatch(/text\/html/);
-    expect(page.text).toContain('IOC Enrichment Tool');
+    expect(page.text).toContain('IOCyou');
     expect(page.headers['content-security-policy']).toContain("default-src 'self'");
     expect((await http.get('/app.js')).headers['content-type']).toMatch(/javascript/);
   });
 
   it('answers any other page address with the page, but /api stays JSON', async () => {
     const { http } = app({ clientDir: builtPage() });
-    expect((await http.get('/some/page')).text).toContain('IOC Enrichment Tool');
+    expect((await http.get('/some/page')).text).toContain('IOCyou');
     const api = await http.get('/api/nope');
     expect(api.status).toBe(404);
     expect(api.headers['content-type']).toMatch(/application\/json/);

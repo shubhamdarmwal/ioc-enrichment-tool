@@ -1,4 +1,6 @@
-# IOC Enrichment Tool — Project Plan
+# IOCyou — Project Plan
+
+> The project was called "IOC Enrichment Tool" until v1.1.0.
 
 A SOC-analyst-style web application: paste an indicator of compromise (IOC), or a list of them. The backend detects the indicator type, queries several free threat-intelligence sources, normalizes the results, calculates one combined risk verdict, and the React frontend displays it.
 
@@ -87,7 +89,7 @@ flowchart TD
 ## 2. Folder and file structure
 
 ```
-ioc-enrichment-tool/
+iocyou/
 ├── .github/workflows/ci.yml      # GitHub Actions: install, test on every push/PR
 ├── .gitignore                    # Keeps node_modules, .env, builds out of Git
 ├── .editorconfig                 # Same indentation/line endings in every editor

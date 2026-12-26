@@ -43,7 +43,7 @@ const QUIET_STATUSES = new Set(['unsupported', 'skipped', 'not_found']);
 
 function printUsage() {
   console.log(`
-${bold('IOC Enrichment Tool - CLI')}
+${bold('IOCyou - IOC lookup')}
 
 Usage:
   npm run lookup -- <ioc> [more iocs...]

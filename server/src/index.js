@@ -18,7 +18,7 @@ const CLIENT_DIR = fileURLToPath(new URL('../../client/dist', import.meta.url));
 const app = createApp({ keys: config, timeoutMs: config.requestTimeoutMs, clientDir: CLIENT_DIR });
 
 const server = app.listen(config.port, config.host, () => {
-  console.log(`IOC Enrichment API listening on http://${config.host}:${config.port}`);
+  console.log(`IOCyou API listening on http://${config.host}:${config.port}`);
   const missing = SOURCES.filter((s) => !config[s.keyName]).map((s) => s.label);
   if (missing.length > 0) console.log(`No API key for: ${missing.join(', ')} (those sources will be skipped).`);
 });
