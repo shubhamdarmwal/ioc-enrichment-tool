@@ -14,6 +14,7 @@ import {
   VIRUSTOTAL_BANDS,
   VIRUSTOTAL_SUSPICIOUS_ONLY,
   OTX_BANDS,
+  URLHAUS_SCORES,
   WEIGHTS,
   VT_OVERRIDE_MIN_ENGINES,
   MALICIOUS_SOURCES_OVERRIDE,
@@ -64,6 +65,17 @@ export function otxSubScore({ pulseCount, allowListed }) {
 /** AbuseIPDB confidence score is used directly; whitelisted -> 0. */
 export function abuseipdbSubScore({ abuseConfidenceScore, isWhitelisted }) {
   return isWhitelisted ? 0 : abuseConfidenceScore;
+}
+
+/**
+ * URLhaus listing -> sub-score. Only call this for something that IS listed.
+ * @param {object} listing
+ * @param {'url'|'host'|'file'} listing.kind
+ * @param {boolean} [listing.online]  is the link (or any link on the host) still online?
+ */
+export function urlhausSubScore({ kind, online = false }) {
+  if (kind === 'file') return URLHAUS_SCORES.file;
+  return online ? URLHAUS_SCORES[kind].online : URLHAUS_SCORES[kind].notOnline;
 }
 
 // ---------- combined verdict ----------

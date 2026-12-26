@@ -31,6 +31,18 @@ export const OTX_BANDS = Object.freeze([
 ]);
 
 /**
+ * URLhaus sub-score. URLhaus only lists BAD things, so "not listed" is no
+ * data (null), never 0.
+ * A listed host scores lower than a listed URL or file, because good sites
+ * (GitHub, Google Drive) can host someone else's bad file.
+ */
+export const URLHAUS_SCORES = Object.freeze({
+  url: { online: 95, notOnline: 80 }, //  this exact link is listed
+  host: { online: 50, notOnline: 30 }, // listed links exist on this domain or IP
+  file: 90, //                            this file was spread as malware
+});
+
+/**
  * How much each source counts in the combined score. Re-normalized over the
  * sources that returned data, so they always add up to 1.
  * OTX is lowest because harmless infrastructure (8.8.8.8, example.com) shows

@@ -41,6 +41,7 @@ export const config = Object.freeze({
   abuseipdbApiKey: readApiKey('ABUSEIPDB_API_KEY'),
   virustotalApiKey: readApiKey('VIRUSTOTAL_API_KEY'),
   otxApiKey: readApiKey('OTX_API_KEY'),
+  urlhausApiKey: readApiKey('URLHAUS_API_KEY'),
   requestTimeoutMs: readPositiveInt('REQUEST_TIMEOUT_MS', 8000),
   // REST API (Phase 3). 127.0.0.1 = reachable from this computer only.
   port: readPort('PORT', 4000),

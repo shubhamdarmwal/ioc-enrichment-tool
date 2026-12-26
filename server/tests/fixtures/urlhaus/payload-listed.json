@@ -1,0 +1,15 @@
+{
+  "query_status": "ok",
+  "md5_hash": "00000000000000000000000000000abc",
+  "sha256_hash": "0000000000000000000000000000000000000000000000000000000000000abc",
+  "file_type": "exe",
+  "file_size": "241664",
+  "signature": "Heodo",
+  "firstseen": "2026-12-20 09:15:00 UTC",
+  "lastseen": null,
+  "url_count": "1",
+  "virustotal": null,
+  "urls": [
+    { "url_id": "1000001", "url": "http://bad-example.test/invoice.exe", "url_status": "online", "filename": "invoice.exe" }
+  ]
+}

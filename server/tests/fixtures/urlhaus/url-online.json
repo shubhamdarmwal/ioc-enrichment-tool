@@ -1,0 +1,21 @@
+{
+  "query_status": "ok",
+  "id": "1000001",
+  "urlhaus_reference": "https://urlhaus.abuse.ch/url/1000001/",
+  "url": "http://bad-example.test/invoice.exe",
+  "url_status": "online",
+  "host": "bad-example.test",
+  "date_added": "2026-12-20 09:12:03 UTC",
+  "last_online": null,
+  "threat": "malware_download",
+  "blacklists": { "spamhaus_dbl": "not listed", "surbl": "not listed" },
+  "reporter": "anonymous",
+  "larted": "true",
+  "takedown_time_seconds": null,
+  "tags": ["emotet", "exe"],
+  "payloads": [
+    { "firstseen": "2026-12-20", "filename": "invoice.exe", "file_type": "exe", "signature": "Heodo", "virustotal": null },
+    { "firstseen": "2026-12-21", "filename": "invoice.exe", "file_type": "exe", "signature": "Heodo", "virustotal": null },
+    { "firstseen": "2026-12-21", "filename": null, "file_type": "exe", "signature": null, "virustotal": null }
+  ]
+}
