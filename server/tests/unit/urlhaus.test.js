@@ -103,7 +103,7 @@ describe('normalizeUrlhaus: domain and IP', () => {
 
   it('says so when URLhaus knows more links than it sent', () => {
     const r = normalizeUrlhaus({ ...fixture('host-listed'), url_count: 4200 }, { ioc: host });
-    expect(r.summary).toBe('Hosts 4200 malware links (1 of the 3 we can see online)');
+    expect(r.summary).toBe('Hosts 4200 malware links (1 of 3 checked online)');
   });
 
   it('does not copy live malware links into the result', () => {
@@ -196,8 +196,12 @@ describe('lookup', () => {
     expect(r.summary).toContain('URLHAUS_API_KEY');
   });
 
-  it('passes an auth error through safely', async () => {
-    stubFetch(403, { detail: 'bad key urlhaus-test-key' });
+  it.each([
+    [403, { query_status: 'unknown_auth_key' }], // URLhaus's real answer to a wrong key
+    [401, { error: 'Unauthorized' }], //            ...and to a missing one
+    [403, { detail: 'bad key urlhaus-test-key' }],
+  ])('passes an auth error through safely (HTTP %i %j)', async (status, body) => {
+    stubFetch(status, body);
     const r = await lookup(ioc('example.com'), OPTS);
     expect(r).toMatchObject({ status: 'auth_error', verdict: 'unknown' });
     expect(JSON.stringify(r)).not.toContain('urlhaus-test-key');

@@ -17,7 +17,9 @@
 //   are reported as unsupported.
 // - It answers HTTP 200 even when it knows nothing; the real result is in
 //   the "query_status" field ("ok", "no_results", "invalid_url"...).
-// - It returns at most 100 links per host or file.
+// - It returns at most 100 links per host or file, and sometimes fewer than
+//   its own count (example.com: count 6, 1 link returned).
+// - A wrong key gets HTTP 403, a missing key HTTP 401 (checked 2026-12-26).
 //
 // SECURITY NOTES
 // - Lookups use POST, but they only READ. Nothing is submitted for listing.
@@ -125,9 +127,9 @@ function readHost(body) {
     tags: unique(listed.flatMap(tagsOf), 10),
     firstSeen: text(body.firstseen, 40),
   };
-  // We only see the first 100 links, so say so when there are more.
-  const seen = urlCount > listed.length ? ` of the ${listed.length} we can see` : '';
-  return { details, online: onlineCount > 0, summary: `Hosts ${links(urlCount)} (${onlineCount}${seen} online)` };
+  // We may only get some of the links, so say how many we could check.
+  const checked = urlCount > listed.length ? ` of ${listed.length} checked` : '';
+  return { details, online: onlineCount > 0, summary: `Hosts ${links(urlCount)} (${onlineCount}${checked} online)` };
 }
 
 function readFile(body) {
