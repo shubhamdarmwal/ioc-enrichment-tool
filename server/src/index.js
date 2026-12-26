@@ -10,12 +10,16 @@
 import { config } from './config.js';
 import { createApp } from './app.js';
 import { SOURCES } from './sources/index.js';
+import { openSaved } from './services/saved.js';
 import { fileURLToPath } from 'node:url';
 
 // The built web page, if `npm run build` has been run.
 const CLIENT_DIR = fileURLToPath(new URL('../../client/dist', import.meta.url));
 
-const app = createApp({ keys: config, timeoutMs: config.requestTimeoutMs, clientDir: CLIENT_DIR });
+// Saved results and limit counts, shared with the command line.
+const { cache, throttles } = await openSaved({ config, onProblem: console.error });
+
+const app = createApp({ keys: config, timeoutMs: config.requestTimeoutMs, clientDir: CLIENT_DIR, cache, throttles });
 
 const server = app.listen(config.port, config.host, () => {
   console.log(`IOCyou API listening on http://${config.host}:${config.port}`);

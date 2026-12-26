@@ -23,7 +23,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { detectIoc } from '../ioc/detect.js';
-import { enrich as realEnrich } from './enrich.js';
+import { lookupItem } from './lookupItem.js';
 import { SOURCES, cacheKey } from '../sources/index.js';
 
 export const JOB_MAX_IOCS = 50;
@@ -48,16 +48,16 @@ export function splitBulkInput(text) {
 }
 
 /**
- * Turn pasted text into job items, in the order they were pasted.
+ * Entries -> items with their type, in the same order.
  * Two entries are duplicates when they are the same IOC after refanging,
  * e.g. "8[.]8[.]8[.]8" and "8.8.8.8".
  * @returns {{ items: { input: string, ioc: object }[], duplicatesRemoved: number }}
  */
-export function prepareItems(text) {
+export function uniqueItems(inputs) {
   const seen = new Set();
   const items = [];
   let duplicatesRemoved = 0;
-  for (const input of splitBulkInput(text)) {
+  for (const input of inputs) {
     const ioc = detectIoc(input);
     const key = ioc.valid ? `${ioc.type}:${ioc.value}` : `invalid:${input}`;
     if (seen.has(key)) {
@@ -70,21 +70,33 @@ export function prepareItems(text) {
   return { items, duplicatesRemoved };
 }
 
+/** Turn pasted text into job items. */
+export function prepareItems(text) {
+  return uniqueItems(splitBulkInput(text));
+}
+
+/**
+ * How many of these IOCs one source will really be asked about: it supports
+ * the type, has a key, and has no cached answer yet.
+ */
+export function countCalls(source, iocs, { keys = {}, cache = null } = {}) {
+  if (!keys[source.keyName]) return 0;
+  return iocs.filter(
+    (ioc) => !ioc.reservedRange && source.supports.includes(ioc.type) && !cache?.has(cacheKey(source.id, ioc)),
+  ).length;
+}
+
 /**
  * Guess how many seconds the remaining lookups will take.
  * The slow part is a source with a per-minute limit (VirusTotal: 4 a minute),
- * so we count, per such source, the lookups it will really have to make:
- * it supports the type, has a key, and has no cached answer yet.
+ * so we count, per such source, the lookups it will really have to make.
  */
 export function estimateSeconds(iocs, { sources = SOURCES, keys = {}, cache = null } = {}) {
   let seconds = 0;
   for (const s of sources) {
     const perMinute = s.limits?.perMinute;
-    if (!perMinute || !keys[s.keyName]) continue;
-    const calls = iocs.filter(
-      (ioc) => !ioc.reservedRange && s.supports.includes(ioc.type) && !cache?.has(cacheKey(s.id, ioc)),
-    ).length;
-    seconds = Math.max(seconds, Math.ceil(calls / perMinute) * 60);
+    if (!perMinute) continue;
+    seconds = Math.max(seconds, Math.ceil(countCalls(s, iocs, { keys, cache }) / perMinute) * 60);
   }
   return seconds;
 }
@@ -96,7 +108,7 @@ export function estimateSeconds(iocs, { sources = SOURCES, keys = {}, cache = nu
  * @param {() => number} [options.now]     tests pass a fake clock
  * @param {() => string} [options.newId]
  */
-export function createJobStore({ enrich = realEnrich, lookupOptions = {}, now = Date.now, newId = randomUUID } = {}) {
+export function createJobStore({ enrich, lookupOptions = {}, now = Date.now, newId = randomUUID } = {}) {
   /** @type {Map<string, object>} insertion order = oldest first */
   const jobs = new Map();
 
@@ -122,23 +134,9 @@ export function createJobStore({ enrich = realEnrich, lookupOptions = {}, now = 
     }
   }
 
-  async function lookupItem(item) {
+  async function runItem(item) {
     item.status = 'running';
-    try {
-      const outcome = await enrich(item.input, { ...lookupOptions, maxWaitMs: Infinity });
-      if (outcome.ok) {
-        item.result = outcome.result;
-        item.status = 'done';
-      } else {
-        item.error = outcome.error;
-        item.status = 'invalid';
-      }
-    } catch {
-      // A bug in our code. Keep the message generic: the real error could
-      // contain request details.
-      item.error = { code: 'INTERNAL_ERROR', message: 'This lookup failed unexpectedly.' };
-      item.status = 'error';
-    }
+    Object.assign(item, await lookupItem(item.input, { ...lookupOptions, maxWaitMs: Infinity }, enrich));
   }
 
   async function run(job) {
@@ -146,7 +144,7 @@ export function createJobStore({ enrich = realEnrich, lookupOptions = {}, now = 
     const queue = job.items.filter((item) => item.status === 'pending');
     // Up to JOB_CONCURRENCY workers, each taking the next item until none are left.
     const worker = async () => {
-      while (queue.length > 0) await lookupItem(queue.shift());
+      while (queue.length > 0) await runItem(queue.shift());
     };
     await Promise.all(Array.from({ length: Math.min(JOB_CONCURRENCY, queue.length) }, worker));
     job.status = 'done';

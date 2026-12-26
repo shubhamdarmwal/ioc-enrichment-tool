@@ -43,11 +43,12 @@ Open <http://127.0.0.1:4000> and paste an IOC. It starts without any API keys, b
 - **"No data" is never "clean":** an IOC no source knows is *Unknown*.
 - **One broken source never breaks the rest:** a bad key, timeout or used-up quota shows in that source's row, and the others still answer.
 - **Private addresses stay private:** internal and reserved IPs are recognised and never sent to any API.
-- **Lives within free-tier limits:** the web page and API cache results per source, and keep to each source's limits (VirusTotal: 4 a minute, 500 a day). The command line does not do this yet.
+- **Lives within free-tier limits:** the web page, API and command line share saved answers and each source's limits (VirusTotal: 4 a minute, 500 a day). Both survive a restart.
 - **Bulk mode:** up to 50 IOCs run as a background job; the table fills in as results arrive, and results download as an Excel-safe CSV.
 - **Copy for ticket:** one click copies the result as plain text, with the IOC defanged, ready to paste into a ticket.
+- **Lists and scripts:** the command line checks a whole file (`--file`) and prints JSON for other programs (`--json`).
 - **Three ways to use it:** a React web page, a REST API and a command line.
-- **495 tests** (server and page) with about 97% line coverage, run by CI on Node 22 and 24.
+- **543 tests** (server and page) with about 97% line coverage, run by CI on Node 22 and 24.
 
 ## Screenshots
 
@@ -86,6 +87,22 @@ Why:
   - Override: 66 VirusTotal engines flag it (10+) -> at least Malicious.
   - Confidence medium: the sources disagree.
 ```
+
+**Command line options:**
+
+| Option | What it does |
+|---|---|
+| `--file list.txt` | Checks every IOC in a text file, one per line. Skips duplicates and shows the expected time first |
+| `--json` | Prints a list of results as JSON, one item per IOC, for scripts |
+| `--no-cache` | Asks the sources again instead of using saved answers |
+| `--detect-only` | Only shows the type; asks no source |
+
+```bash
+npm run lookup -- --file list.txt
+npm run --silent lookup -- --json --file list.txt
+```
+
+Use `--silent` with `--json`: without it, npm prints its own lines first and the JSON can't be read. Relative paths start from the project folder.
 
 **Copy for ticket** (button under a result on the web page) copies this, for the same file:
 
@@ -180,9 +197,11 @@ npm start              # page and API on http://127.0.0.1:4000
 
 In development, Vite forwards the page's `/api` calls to the API. After `npm run build`, the API server serves the page itself.
 
+**Saved results:** answers (6 hours, or 24 for file hashes) and limit counts are kept in `server/data/`, which is git-ignored. The file shows which IOCs you looked up, but never holds your API keys. Delete the saved answers with `npm run clear-saved`, or set `SAVE_RESULTS=off` in `server/.env` to keep them in memory only.
+
 Without any key, the command line only detects the IOC type, and the web page answers *Unknown* with every source `skipped`.
 
-**Free-tier limits:** VirusTotal allows 4 requests a minute and 500 a day (non-commercial use only), AbuseIPDB 1,000 checks a day, and OTX publishes no hard limit. URLhaus is free for not-for-profit use under a fair-use policy without a published number, so the tool keeps itself to 30 lookups a minute. The API waits for VirusTotal's turn by itself; the command line does not, so look up at most 4 IOCs a minute with it. A single lookup waits at most 10 seconds and otherwise says "try again in N seconds"; a bulk job waits as long as it needs.
+**Free-tier limits:** VirusTotal allows 4 requests a minute and 500 a day (non-commercial use only), AbuseIPDB 1,000 checks a day, and OTX publishes no hard limit. URLhaus is free for not-for-profit use under a fair-use policy without a published number, so the tool keeps itself to 30 lookups a minute. The tool waits for VirusTotal's turn by itself, counting the web page and the command line together. On the web page, a single lookup waits at most 10 seconds and otherwise says "try again in N seconds"; a bulk job waits as long as it needs. The command line says when it is waiting, for up to 3 minutes per lookup.
 
 > **Tip (Windows):** wrap IOCs in double quotes. Characters such as `&` or `?` in URLs have special meaning in the shell.
 
@@ -200,7 +219,7 @@ flowchart LR
     S --> P
 ```
 
-The command line uses the same detection, sources and scoring, but calls them directly: no API, cache or limits.
+The command line uses the same detection, saved answers, limits, sources and scoring, but calls them directly, without the API.
 
 More in [docs/architecture.md](docs/architecture.md).
 
@@ -232,7 +251,7 @@ npm run test:coverage   # the same, with a coverage report; fails below the mini
 
 ## Limitations
 
-- **In memory only:** the cache, the throttle counts and bulk jobs are lost when the server restarts.
+- **Bulk jobs are in memory only:** a running or finished job is lost when the server restarts. Its answers are saved, so running it again is quick.
 - **Free-tier speed:** VirusTotal allows 4 lookups a minute, so 50 new hashes take about 13 minutes. VirusTotal's free API is for non-commercial use only.
 - **One user, one computer:** there are no accounts, and the server listens on `127.0.0.1` only.
 - **Four sources:** no other feeds are checked yet. URLhaus doesn't cover IPv6 or SHA1, and matches links exactly.
@@ -252,7 +271,8 @@ npm run test:coverage   # the same, with a coverage report; fails below the mini
 
 ```
 server/
-├── scripts/lookup-cli.js     # Command-line tool
+├── scripts/                  # lookup-cli.js (command line), clear-saved.js
+├── data/                     # Saved results, created on first use (git-ignored)
 ├── src/
 │   ├── app.js                # Builds the Express app (middleware + routes)
 │   ├── index.js              # Starts the server on 127.0.0.1:4000
@@ -264,9 +284,12 @@ server/
 │   ├── scoring/              # weights.js (all numbers) and score.js (verdict + reasons)
 │   ├── services/
 │   │   ├── enrich.js         # One lookup: detect → sources → score
-│   │   ├── cache.js          # In-memory cache, per source, with a TTL and a size limit
+│   │   ├── saved.js          # Opens the cache and limits, for the server and the command line
+│   │   ├── store.js          # Keeps both in one SQLite file (built into Node)
+│   │   ├── cache.js          # In-memory cache, used when saving is off
 │   │   ├── throttle.js       # Per-source queues that keep us under each API's limits
 │   │   ├── jobs.js           # Bulk jobs that run in the background
+│   │   ├── listFile.js, listSummary.js, lookupItem.js  # Lists and JSON for the command line
 │   │   └── csv.js            # CSV export with CSV-injection protection
 │   └── sources/
 │       ├── index.js          # Registry + lookupAll(): asks every source in parallel
@@ -277,7 +300,7 @@ server/
 │       └── urlhaus.js        # URLhaus client
 └── tests/
     ├── unit/                 # Vitest unit tests
-    ├── integration/          # The whole API, tested with supertest and fake sources
+    ├── integration/          # The whole API (supertest, fake sources) and the real command line
     └── fixtures/             # Sample API answers used by the tests
 client/
 ├── index.html

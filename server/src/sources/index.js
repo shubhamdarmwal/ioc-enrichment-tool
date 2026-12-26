@@ -93,9 +93,10 @@ export function sourcesFor(type, sources = SOURCES) {
  * @param {ReturnType<import('../services/cache.js').createCache>} [options.cache]
  * @param {Record<string, ReturnType<import('../services/throttle.js').createThrottle>>} [options.throttles]  by source id
  * @param {number} [options.maxWaitMs]   longest wait for a throttle slot (default: no limit)
+ * @param {(source: Source, ms: number) => void} [options.onWait]  told when a source has to wait for its turn
  * @returns {Promise<object[]>} one SourceResult per source, in `sources` order
  */
-export async function lookupAll(ioc, { keys = {}, timeoutMs, retryBaseMs, sources = SOURCES, cache = null, throttles = null, maxWaitMs = Infinity } = {}) {
+export async function lookupAll(ioc, { keys = {}, timeoutMs, retryBaseMs, sources = SOURCES, cache = null, throttles = null, maxWaitMs = Infinity, onWait } = {}) {
   if (ioc.reservedRange) {
     return sources.map((s) =>
       failedResult({
@@ -128,7 +129,7 @@ export async function lookupAll(ioc, { keys = {}, timeoutMs, retryBaseMs, source
           // No key means no network call, so it should not use up a slot.
           const throttle = keys[s.keyName] ? throttles?.[s.id] : null;
           if (!throttle) return call();
-          return throttle.schedule(call, { maxWaitMs }).then((outcome) => {
+          return throttle.schedule(call, { maxWaitMs, onWait: onWait && ((ms) => onWait(s, ms)) }).then((outcome) => {
             if (!outcome.ok) return throttledResult(s, outcome);
             if (outcome.value?.status === STATUS.RATE_LIMITED) {
               throttle.pause((outcome.value.error?.retryAfterSec ?? DEFAULT_PAUSE_SEC) * 1000);

@@ -272,6 +272,16 @@ describe('lookupAll with throttles', async () => {
     expect(results.map((r) => r.status)).toEqual(['rate_limited', 'ok']);
   });
 
+  it('says which source is waiting, and for how long', async () => {
+    const vt = limited('vt', { perMinute: 1 });
+    const throttles = { vt: createThrottle({ perMinute: 1, windowMs: 40 }) };
+    const onWait = vi.fn();
+    await lookupAll(ioc('8.8.8.8'), { sources: [vt], keys, throttles, onWait });
+    const [second] = await lookupAll(ioc('1.1.1.1'), { sources: [vt], keys, throttles, onWait });
+    expect(second.status).toBe('ok');
+    expect(onWait).toHaveBeenCalledExactlyOnceWith(vt, expect.any(Number));
+  });
+
   it('says when the daily limit resets', async () => {
     const vt = limited('vt', { perDay: 1 });
     const throttles = { vt: createThrottle({ perDay: 1 }) };

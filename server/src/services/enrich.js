@@ -10,6 +10,24 @@ import { defang } from '../ioc/defang.js';
 import { lookupAll } from '../sources/index.js';
 import { scoreResults } from '../scoring/score.js';
 
+const invalid = (ioc) => ({ ok: false, error: { code: 'INVALID_IOC', message: ioc.reason } });
+
+/** The `ioc` part of a LookupResult. */
+const publicIoc = (ioc) => ({
+  original: ioc.original,
+  value: ioc.value,
+  type: ioc.type,
+  defanged: defang(ioc.value),
+  notes: ioc.notes,
+  reservedRange: ioc.reservedRange,
+});
+
+/** Only what we can tell without asking any source. Same shape as enrich(), with just the `ioc` part. */
+export function describe(input) {
+  const ioc = detectIoc(input);
+  return ioc.valid ? { ok: true, result: { ioc: publicIoc(ioc) } } : invalid(ioc);
+}
+
 /**
  * @param {string} input   what the user typed (may be defanged)
  * @param {object} [options]  passed to lookupAll(): keys, timeoutMs, retryBaseMs, sources, cache, throttles, maxWaitMs
@@ -20,9 +38,7 @@ import { scoreResults } from '../scoring/score.js';
  */
 export async function enrich(input, options = {}) {
   const ioc = detectIoc(input);
-  if (!ioc.valid) {
-    return { ok: false, error: { code: 'INVALID_IOC', message: ioc.reason } };
-  }
+  if (!ioc.valid) return invalid(ioc);
 
   const sources = await lookupAll(ioc, options);
 
@@ -43,14 +59,7 @@ export async function enrich(input, options = {}) {
   return {
     ok: true,
     result: {
-      ioc: {
-        original: ioc.original,
-        value: ioc.value,
-        type: ioc.type,
-        defanged: defang(ioc.value),
-        notes: ioc.notes,
-        reservedRange: ioc.reservedRange,
-      },
+      ioc: publicIoc(ioc),
       verdict: scored.verdict,
       riskScore: scored.riskScore,
       confidence: scored.confidence,

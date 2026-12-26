@@ -1,6 +1,6 @@
 {
   "name": "iocyou",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "description": "IOC lookup for SOC analysts: checks IPs, domains, URLs and file hashes with free threat-intelligence APIs and returns one explained verdict.",
   "license": "MIT",
@@ -17,6 +17,7 @@
     "dev:client": "npm run dev -w client",
     "build": "npm run build -w client",
     "lookup": "npm run lookup -w server --",
+    "clear-saved": "npm run clear-saved -w server",
     "test": "npm test --workspaces",
     "test:coverage": "npm run test:coverage --workspaces"
   }

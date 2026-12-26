@@ -7,6 +7,9 @@ node_modules/
 # ...but DO commit the template that shows which variables are needed.
 !.env.example
 
+# Saved lookup results (they show what was looked up)
+server/data/
+
 # Personal study notes (phase reviews, learnings) - kept local only
 private/
 

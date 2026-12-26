@@ -73,6 +73,18 @@ describe('createThrottle: per minute', () => {
     expect(await p).toEqual({ ok: true, value: 'second' });
   });
 
+  it('tells the caller about a wait, and only then', async () => {
+    const throttle = createThrottle({ perMinute: 1 });
+    const onWait = vi.fn();
+    await throttle.schedule(async () => 1, { onWait });
+    expect(onWait).not.toHaveBeenCalled();
+    const p = throttle.schedule(async () => 2, { onWait });
+    throttle.pause(90_000);
+    await vi.advanceTimersByTimeAsync(90_000);
+    await p;
+    expect(onWait.mock.calls).toEqual([[60_000], [30_000]]); // its turn, then the pause
+  });
+
   it('a refused call does not use up a slot', async () => {
     const throttle = createThrottle({ perMinute: 1, perDay: 10 });
     await throttle.schedule(async () => 1);
@@ -125,6 +137,24 @@ describe('createThrottle: pause after a 429', () => {
       .toEqual({ ok: false, reason: 'paused', retryAfterSec: 60 });
   });
 
+  it('gives the call back when a pause starts while it waits and is too long', async () => {
+    const throttle = createThrottle({ perMinute: 1, perDay: 10 });
+    await throttle.schedule(async () => 1);
+    const fn = vi.fn();
+    const p = throttle.schedule(fn, { maxWaitMs: 60_000 }); // slot at +60 s
+    throttle.pause(90_000);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await p).toEqual({ ok: false, reason: 'paused', retryAfterSec: 30 });
+    expect(fn).not.toHaveBeenCalled();
+    expect(throttle.status().usedToday).toBe(1); // never sent, so not counted
+  });
+
+  it('pauses for a day at most', () => {
+    const throttle = createThrottle({});
+    throttle.pause(7 * 24 * 3600_000);
+    expect(throttle.status().pausedForSec).toBe(24 * 3600);
+  });
+
   it('never shortens a longer pause', () => {
     const throttle = createThrottle({});
     throttle.pause(60_000);
@@ -146,6 +176,14 @@ describe('createThrottle: errors and status', () => {
     expect(throttle.status()).toEqual({ perMinute: 4, perDay: 500, usedLastMinute: 1, waiting: 0, usedToday: 1, pausedForSec: 0 });
     await vi.advanceTimersByTimeAsync(60_000);
     expect(throttle.status().usedLastMinute).toBe(0);
+  });
+});
+
+describe('createThrottle: status without a per-minute limit', () => {
+  it('still counts the calls of the last minute', async () => {
+    const throttle = createThrottle({ perDay: 1000 });
+    for (let i = 0; i < 3; i += 1) await throttle.schedule(async () => i);
+    expect(throttle.status()).toMatchObject({ usedLastMinute: 3, usedToday: 3 });
   });
 });
 
