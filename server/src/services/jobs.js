@@ -23,7 +23,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { detectIoc } from '../ioc/detect.js';
-import { enrich as realEnrich } from './enrich.js';
+import { lookupItem } from './lookupItem.js';
 import { SOURCES, cacheKey } from '../sources/index.js';
 
 export const JOB_MAX_IOCS = 50;
@@ -96,7 +96,7 @@ export function estimateSeconds(iocs, { sources = SOURCES, keys = {}, cache = nu
  * @param {() => number} [options.now]     tests pass a fake clock
  * @param {() => string} [options.newId]
  */
-export function createJobStore({ enrich = realEnrich, lookupOptions = {}, now = Date.now, newId = randomUUID } = {}) {
+export function createJobStore({ enrich, lookupOptions = {}, now = Date.now, newId = randomUUID } = {}) {
   /** @type {Map<string, object>} insertion order = oldest first */
   const jobs = new Map();
 
@@ -122,23 +122,9 @@ export function createJobStore({ enrich = realEnrich, lookupOptions = {}, now = 
     }
   }
 
-  async function lookupItem(item) {
+  async function runItem(item) {
     item.status = 'running';
-    try {
-      const outcome = await enrich(item.input, { ...lookupOptions, maxWaitMs: Infinity });
-      if (outcome.ok) {
-        item.result = outcome.result;
-        item.status = 'done';
-      } else {
-        item.error = outcome.error;
-        item.status = 'invalid';
-      }
-    } catch {
-      // A bug in our code. Keep the message generic: the real error could
-      // contain request details.
-      item.error = { code: 'INTERNAL_ERROR', message: 'This lookup failed unexpectedly.' };
-      item.status = 'error';
-    }
+    Object.assign(item, await lookupItem(item.input, { ...lookupOptions, maxWaitMs: Infinity }, enrich));
   }
 
   async function run(job) {
@@ -146,7 +132,7 @@ export function createJobStore({ enrich = realEnrich, lookupOptions = {}, now = 
     const queue = job.items.filter((item) => item.status === 'pending');
     // Up to JOB_CONCURRENCY workers, each taking the next item until none are left.
     const worker = async () => {
-      while (queue.length > 0) await lookupItem(queue.shift());
+      while (queue.length > 0) await runItem(queue.shift());
     };
     await Promise.all(Array.from({ length: Math.min(JOB_CONCURRENCY, queue.length) }, worker));
     job.status = 'done';

@@ -6,6 +6,7 @@
 //   npm run lookup -- "8[.]8[.]8[.]8" example.com 44d88612fea8a8f36de82e1278abb02f
 //   npm run lookup -- --detect-only "hxxps://evil[.]com/login"
 //   npm run lookup -- --no-cache 8.8.8.8
+//   npm run --silent lookup -- --json 8.8.8.8
 //
 // For every argument it detects the IOC type, then asks every source that
 // supports that type (VirusTotal, AbuseIPDB, AlienVault OTX, URLhaus) at the same
@@ -16,12 +17,17 @@
 //
 // Saved answers and limit counts are shared with the web server
 // (services/saved.js). When a source's limit is used up, it says so and waits.
+//
+// Results go to the normal output (stdout), messages to the error output
+// (stderr). With --json the normal output is only JSON, so another program
+// can read it.
 
 import { parseArgs, styleText } from 'node:util';
 import { config } from '../src/config.js';
 import { detectIoc } from '../src/ioc/detect.js';
 import { SOURCES, lookupAll } from '../src/sources/index.js';
 import { scoreResults } from '../src/scoring/score.js';
+import { detectItem, lookupItem, toSafeJson } from '../src/services/lookupItem.js';
 import { openSaved } from '../src/services/saved.js';
 
 /** Longest wait for one source's turn. A normal wait is under a minute; a pause can be hours. */
@@ -49,8 +55,8 @@ const VERDICT_COLOUR = { clean: green, suspicious: yellow, malicious: red, unkno
 // Statuses that are a choice or a fact, not a failure.
 const QUIET_STATUSES = new Set(['unsupported', 'skipped', 'not_found']);
 
-function printUsage() {
-  console.log(`
+function printUsage(print) {
+  print(`
 ${bold('IOCyou - IOC lookup')}
 
 Usage:
@@ -59,6 +65,7 @@ Usage:
 Options:
   --detect-only   only show the type; ask no source
   --no-cache      ask the sources again instead of using saved answers
+  --json          print the results as JSON, for scripts (use: npm run --silent lookup -- --json ...)
   --help, -h      show this text
 
 Examples:
@@ -119,10 +126,11 @@ function readArgs() {
     options: {
       'detect-only': { type: 'boolean', default: false },
       'no-cache': { type: 'boolean', default: false },
+      json: { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h', default: false },
     },
   });
-  return { detectOnly: values['detect-only'], fresh: values['no-cache'], help: values.help, iocs: positionals };
+  return { detectOnly: values['detect-only'], fresh: values['no-cache'], json: values.json, help: values.help, iocs: positionals };
 }
 
 async function main() {
@@ -132,14 +140,14 @@ async function main() {
   } catch (err) {
     // For example an option we don't know. Never treat it as an IOC.
     console.error(red(err.message.split('. ')[0]));
-    printUsage();
+    printUsage(console.error);
     process.exitCode = 1;
     return;
   }
-  const { detectOnly, fresh, iocs } = args;
+  const { detectOnly, fresh, json, iocs } = args;
 
   if (iocs.length === 0 || args.help) {
-    printUsage();
+    printUsage(args.help ? console.log : console.error);
     process.exitCode = args.help ? 0 : 1;
     return;
   }
@@ -147,12 +155,12 @@ async function main() {
   if (!detectOnly) {
     const missing = SOURCES.filter((s) => !config[s.keyName]).map((s) => s.label);
     if (missing.length === SOURCES.length) {
-      console.log(
+      console.error(
         yellow('Note: no API keys found. Copy server/.env.example to server/.env and add your keys.\n') +
-          yellow('      Running type detection only.\n'),
+          yellow('      Without a key, no source can be asked.\n'),
       );
     } else if (missing.length > 0) {
-      console.log(yellow(`Note: no API key for ${missing.join(', ')} - those rows will show [skipped].\n`));
+      console.error(yellow(`Note: no API key for ${missing.join(', ')} - those rows will show [skipped].\n`));
     }
   }
   const anyKey = SOURCES.some((s) => config[s.keyName]);
@@ -166,6 +174,14 @@ async function main() {
     // Messages go to the error output, so they never mix with the results.
     onWait: (source, ms) => console.error(yellow(`${source.label}: limit reached, waiting ${Math.ceil(ms / 1000)} s for the next free lookup...`)),
   };
+
+  if (json) {
+    const items = [];
+    for (const input of iocs) items.push(detectOnly ? await detectItem(input) : await lookupItem(input, lookupOptions));
+    console.log(toSafeJson(items));
+    saved?.close();
+    return;
+  }
 
   for (const input of iocs) {
     console.log(`${cyan('▶')} ${bold(input)}`);
