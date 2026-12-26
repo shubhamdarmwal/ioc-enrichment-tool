@@ -44,7 +44,8 @@ export const URLHAUS_SCORES = Object.freeze({
 
 /**
  * How much each source counts in the combined score. Re-normalized over the
- * sources that returned data, so they always add up to 1.
+ * sources that returned data, so the weights used always add up to 1 (the
+ * numbers below don't have to). A source with no data changes nothing.
  * OTX is lowest because harmless infrastructure (8.8.8.8, example.com) shows
  * up in many community pulses.
  */
@@ -52,6 +53,7 @@ export const WEIGHTS = Object.freeze({
   virustotal: 0.5,
   abuseipdb: 0.3,
   otx: 0.2,
+  urlhaus: 0.3,
 });
 
 /** VirusTotal engines needed for the "at least Malicious" override. */

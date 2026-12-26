@@ -26,7 +26,7 @@ const SUSPICIOUS = 'suspicious';
 const MALICIOUS = 'malicious';
 const UNKNOWN = 'unknown';
 
-const LABELS = { virustotal: 'VirusTotal', abuseipdb: 'AbuseIPDB', otx: 'AlienVault OTX' };
+const LABELS = { virustotal: 'VirusTotal', abuseipdb: 'AbuseIPDB', otx: 'AlienVault OTX', urlhaus: 'URLhaus' };
 const labelOf = (id) => LABELS[id] ?? id;
 
 /** Statuses that mean "we wanted an answer but did not get one". They lower confidence. */
@@ -148,6 +148,12 @@ export function scoreResults(results) {
   if (vtMalicious !== null && vtMalicious >= VT_OVERRIDE_MIN_ENGINES) {
     raiseToMalicious();
     reasons.push(`Override: ${vtMalicious} VirusTotal engines flag it (${VT_OVERRIDE_MIN_ENGINES}+) -> at least Malicious.`);
+  }
+  // A brand-new malware link is often on URLhaus before any VirusTotal engine flags it.
+  const urlhaus = results.find((r) => r.source === 'urlhaus' && r.status === 'ok');
+  if (urlhaus?.details?.kind === 'url' && urlhaus.details.urlStatus === 'online') {
+    raiseToMalicious();
+    reasons.push('Override: URLhaus lists this exact link as spreading malware right now -> at least Malicious.');
   }
   const inMaliciousBand = withData.filter((r) => r.score >= VERDICT_BANDS.MALICIOUS_FROM);
   if (inMaliciousBand.length >= MALICIOUS_SOURCES_OVERRIDE) {

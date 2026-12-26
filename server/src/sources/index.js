@@ -1,13 +1,18 @@
 // sources/index.js - the list of threat-intel sources, and one function that
 // asks all of them about an IOC at the same time.
 //
-// Adding a source later (e.g. Shodan InternetDB) means: write its module with
-// lookup(ioc, options) and SUPPORTED_TYPES, add its host to lib/http.js, and
-// add one entry below. Nothing else has to change.
+// Adding a source means:
+//  1. write its module here, with lookup(ioc, options) and SUPPORTED_TYPES
+//  2. add its host to lib/http.js and its key to config.js and .env.example
+//  3. add its weight to scoring/weights.js and its name to scoring/score.js
+//     (without a weight, its answers are shown but don't count)
+//  4. add its name to client/src/utils/format.js
+//  5. add one entry to SOURCES below
 
 import * as virustotal from './virustotal.js';
 import * as abuseipdb from './abuseipdb.js';
 import * as otx from './otx.js';
+import * as urlhaus from './urlhaus.js';
 import { STATUS, ERROR_CODE, safeError } from '../lib/errors.js';
 import { failedResult } from './sourceResult.js';
 import { ttlFor } from '../services/cache.js';
@@ -55,6 +60,8 @@ export const SOURCES = Object.freeze([
   { id: abuseipdb.SOURCE, label: 'AbuseIPDB', keyName: 'abuseipdbApiKey', supports: abuseipdb.SUPPORTED_TYPES, lookup: abuseipdb.lookup, limits: { perDay: 1000 } },
   // OTX publishes no limit, so we set none.
   { id: otx.SOURCE, label: 'AlienVault OTX', keyName: 'otxApiKey', supports: otx.SUPPORTED_TYPES, lookup: otx.lookup },
+  // URLhaus publishes no number, only "fair use", so 30 a minute is our own polite limit.
+  { id: urlhaus.SOURCE, label: 'URLhaus', keyName: 'urlhausApiKey', supports: urlhaus.SUPPORTED_TYPES, lookup: urlhaus.lookup, limits: { perMinute: 30 } },
 ]);
 
 /** The sources that can check this IOC type. */
@@ -79,7 +86,7 @@ export function sourcesFor(type, sources = SOURCES) {
  *
  * @param {object} ioc  a VALID result from detectIoc()
  * @param {object} options
- * @param {object} options.keys          e.g. config: { virustotalApiKey, abuseipdbApiKey, otxApiKey }
+ * @param {object} options.keys          e.g. config: { virustotalApiKey, abuseipdbApiKey, otxApiKey, urlhausApiKey }
  * @param {number} [options.timeoutMs]
  * @param {number} [options.retryBaseMs] tests use 0
  * @param {readonly Source[]} [options.sources]  tests pass fakes

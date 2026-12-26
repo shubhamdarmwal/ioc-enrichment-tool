@@ -5,6 +5,7 @@ import {
   virustotalSubScore,
   otxSubScore,
   abuseipdbSubScore,
+  urlhausSubScore,
 } from '../../src/scoring/score.js';
 import { okResult, notFoundResult, failedResult } from '../../src/sources/sourceResult.js';
 import { safeError } from '../../src/lib/errors.js';
@@ -34,6 +35,10 @@ const otx = (score, { allowListed = false, pulseCount = 5 } = {}) =>
     summary: allowListed ? 'Allow-listed by OTX' : `Referenced in ${pulseCount} pulses`,
     details: { pulseCount, allowListed },
   });
+const urlhaus = (kind, urlStatus) => {
+  const score = urlhausSubScore({ kind, online: urlStatus === 'online' });
+  return okResult({ source: 'urlhaus', verdict: verdictForScore(score), score, summary: 'listed', details: { kind, urlStatus } });
+};
 const failed = (source, status, code = 'X') =>
   failedResult({ source, status, error: safeError(code, `${source} ${status}`) });
 const unsupported = (source) => failed(source, 'unsupported', 'UNSUPPORTED_TYPE');
@@ -66,9 +71,58 @@ describe('sub-scores and bands (docs/PLAN.md section 5)', () => {
     expect(otxSubScore(input)).toBe(expected);
   });
 
+  it.each([
+    [{ kind: 'url', online: true }, 95],
+    [{ kind: 'url', online: false }, 80],
+    [{ kind: 'file' }, 90],
+    [{ kind: 'host', online: true }, 50],
+    [{ kind: 'host', online: false }, 30],
+  ])('URLhaus %j -> %i', (listing, expected) => {
+    expect(urlhausSubScore(listing)).toBe(expected);
+  });
+
   it('AbuseIPDB uses the confidence score, or 0 when whitelisted', () => {
     expect(abuseipdbSubScore({ abuseConfidenceScore: 73, isWhitelisted: false })).toBe(73);
     expect(abuseipdbSubScore({ abuseConfidenceScore: 73, isWhitelisted: true })).toBe(0);
+  });
+});
+
+describe('scoreResults with URLhaus', () => {
+  const OVERRIDE = 'Override: URLhaus lists this exact link as spreading malware right now -> at least Malicious.';
+
+  it('an exact link that is online is Malicious even when VirusTotal sees nothing yet', () => {
+    const r = scoreResults([vt(0, 0), unsupported('abuseipdb'), otx(null, { pulseCount: 0 }), urlhaus('url', 'online')]);
+    // (0 x 0.5 + 95 x 0.3) / 0.8 = 36 -> raised to 60
+    expect(r).toMatchObject({ verdict: 'malicious', riskScore: 60, confidence: 'medium' });
+    expect(r.reasons).toContain(OVERRIDE);
+  });
+
+  it('beats an allow-list: a bad file on a well-known site is still bad', () => {
+    const r = scoreResults([vt(0, 0), otx(0, { allowListed: true }), urlhaus('url', 'online')]);
+    expect(r).toMatchObject({ verdict: 'malicious', riskScore: 60 });
+  });
+
+  it('an offline link does not trigger the override', () => {
+    const r = scoreResults([vt(0, 0), urlhaus('url', 'offline')]);
+    // 80 x 0.3 / 0.8 = 30
+    expect(r).toMatchObject({ verdict: 'suspicious', riskScore: 30 });
+    expect(r.reasons).not.toContain(OVERRIDE);
+  });
+
+  it('a clean site that hosts someone\'s bad file stays Clean', () => {
+    const r = scoreResults([vt(0, 0), otx(0, { allowListed: true }), urlhaus('host', 'online')]);
+    // 50 x 0.3 / 1.0 = 15
+    expect(r).toMatchObject({ verdict: 'clean', riskScore: 15, confidence: 'medium' });
+    expect(r.reasons).not.toContain(OVERRIDE);
+  });
+
+  it('"not listed" does not change the score or the confidence', () => {
+    const others = [vt(12, 95), abuse(40), otx(30)];
+    const before = scoreResults(others);
+    const after = scoreResults([...others, notFoundResult({ source: 'urlhaus', summary: 'Not listed on URLhaus' })]);
+    expect(after).toMatchObject({
+      verdict: before.verdict, riskScore: before.riskScore, confidence: before.confidence, breakdown: before.breakdown,
+    });
   });
 });
 
