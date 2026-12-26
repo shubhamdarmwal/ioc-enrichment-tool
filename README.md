@@ -45,8 +45,9 @@ Open <http://127.0.0.1:4000> and paste an IOC. It starts without any API keys, b
 - **Private addresses stay private:** internal and reserved IPs are recognised and never sent to any API.
 - **Lives within free-tier limits:** the web page and API cache results per source, and keep to each source's limits (VirusTotal: 4 a minute, 500 a day). The command line does not do this yet.
 - **Bulk mode:** up to 50 IOCs run as a background job; the table fills in as results arrive, and results download as an Excel-safe CSV.
+- **Copy for ticket:** one click copies the result as plain text, with the IOC defanged, ready to paste into a ticket.
 - **Three ways to use it:** a React web page, a REST API and a command line.
-- **483 tests** (server and page) with about 97% line coverage, run by CI on Node 22 and 24.
+- **495 tests** (server and page) with about 97% line coverage, run by CI on Node 22 and 24.
 
 ## Screenshots
 
@@ -84,6 +85,28 @@ Why:
   - Weighted score 68 from 2 sources: VirusTotal 95 x 0.71 + AlienVault OTX 0 x 0.29.
   - Override: 66 VirusTotal engines flag it (10+) -> at least Malicious.
   - Confidence medium: the sources disagree.
+```
+
+**Copy for ticket** (button under a result on the web page) copies this, for the same file:
+
+```
+IOC: 44d88612fea8a8f36de82e1278abb02f (MD5 hash)
+Verdict: Malicious
+Risk: 68/100, confidence medium
+Checked: 2026-12-26 10:04 UTC
+
+Sources:
+- VirusTotal: 66/68 engines: malicious
+- AbuseIPDB: not applicable
+- AlienVault OTX: In 50+ pulses, but allow-listed by OTX (Whitelisted hash)
+- URLhaus: Not listed on URLhaus
+
+Why:
+- Weighted score 68 from 2 sources: VirusTotal 95 x 0.71 + AlienVault OTX 0 x 0.29.
+- Override: 66 VirusTotal engines flag it (10+) -> at least Malicious.
+- Confidence medium: the sources disagree.
+
+Checked with IOCyou
 ```
 
 **REST API** (the server must be running):
