@@ -93,11 +93,11 @@ export function createThrottle({ perMinute = null, perDay = null, windowMs = 60_
 
   return {
     /**
-     * Run fn when the limits allow it.
+     * Run fn when the limits allow it. onWait(ms) is called before every wait.
      * @returns {Promise<{ ok: true, value: any } |
      *   { ok: false, reason: 'per_minute' | 'per_day' | 'paused', retryAfterSec: number }>}
      */
-    async schedule(fn, { maxWaitMs = Infinity } = {}) {
+    async schedule(fn, { maxWaitMs = Infinity, onWait = () => {} } = {}) {
       const askedAt = now();
       // Look and take in one step, so nobody else can take the same slot.
       const { slot, refusal } = state.update((stored) => {
@@ -119,7 +119,10 @@ export function createThrottle({ perMinute = null, perDay = null, windowMs = 60_
 
       waiting += 1;
       try {
-        if (slot > askedAt) await sleep(slot - askedAt);
+        if (slot > askedAt) {
+          onWait(slot - askedAt);
+          await sleep(slot - askedAt);
+        }
         // A 429 may have paused the source while we waited.
         for (let until = pausedUntil(); now() < until; until = pausedUntil()) {
           if (until - askedAt > maxWaitMs) {
@@ -130,6 +133,7 @@ export function createThrottle({ perMinute = null, perDay = null, windowMs = 60_
             });
             return refused('paused', until - now());
           }
+          onWait(until - now());
           await sleep(until - now());
         }
       } finally {

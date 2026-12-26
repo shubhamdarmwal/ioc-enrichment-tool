@@ -1,23 +1,31 @@
 #!/usr/bin/env node
-// lookup-cli.js - console tool (Phases 1-2).
+// lookup-cli.js - the command line.
 //
 // Usage (from the repo root):
 //   npm run lookup -- 8.8.8.8
 //   npm run lookup -- "8[.]8[.]8[.]8" example.com 44d88612fea8a8f36de82e1278abb02f
 //   npm run lookup -- --detect-only "hxxps://evil[.]com/login"
+//   npm run lookup -- --no-cache 8.8.8.8
 //
 // For every argument it detects the IOC type, then asks every source that
-// supports that type (VirusTotal, AbuseIPDB, AlienVault OTX) at the same
+// supports that type (VirusTotal, AbuseIPDB, AlienVault OTX, URLhaus) at the same
 // time, and prints one row per source. A source that fails (bad key,
 // timeout, quota) shows its problem in its row; the others still answer.
 // Under the table it prints the combined verdict, risk score, confidence and
 // the reasons behind them (scoring/score.js).
+//
+// Saved answers and limit counts are shared with the web server
+// (services/saved.js). When a source's limit is used up, it says so and waits.
 
-import { styleText } from 'node:util';
+import { parseArgs, styleText } from 'node:util';
 import { config } from '../src/config.js';
 import { detectIoc } from '../src/ioc/detect.js';
 import { SOURCES, lookupAll } from '../src/sources/index.js';
 import { scoreResults } from '../src/scoring/score.js';
+import { openSaved } from '../src/services/saved.js';
+
+/** Longest wait for one source's turn. A normal wait is under a minute; a pause can be hours. */
+const MAX_WAIT_MS = 3 * 60_000;
 
 // styleText adds terminal colours (and automatically skips them when output
 // is not a terminal or NO_COLOR is set).
@@ -46,8 +54,12 @@ function printUsage() {
 ${bold('IOCyou - IOC lookup')}
 
 Usage:
-  npm run lookup -- <ioc> [more iocs...]
-  npm run lookup -- --detect-only <ioc> [more iocs...]
+  npm run lookup -- [options] <ioc> [more iocs...]
+
+Options:
+  --detect-only   only show the type; ask no source
+  --no-cache      ask the sources again instead of using saved answers
+  --help, -h      show this text
 
 Examples:
   npm run lookup -- 8.8.8.8
@@ -62,6 +74,12 @@ function verdictCell(result) {
   if (result.status === 'unsupported') return { text: 'n/a', colour: dim };
   const colour = QUIET_STATUSES.has(result.status) ? yellow : red;
   return { text: `[${result.status}]`, colour };
+}
+
+/** How fast the answer came, or how old it is. */
+function answerNote(result) {
+  if (result.cached) return `  (saved answer from ${result.fetchedAt.slice(0, 16).replace('T', ' ')} UTC)`;
+  return result.latencyMs === null ? '' : `  (${result.latencyMs} ms)`;
 }
 
 function printSourceTable(results) {
@@ -83,8 +101,7 @@ function printSourceTable(results) {
 
   const links = results.filter((r) => r.link && r.status !== 'unsupported');
   for (const r of links) {
-    const ms = r.latencyMs === null ? '' : `  (${r.latencyMs} ms)`;
-    console.log(dim(`  ${(labelOf[r.source] ?? r.source).padEnd(COL_SOURCE)}${r.link}${ms}`));
+    console.log(dim(`  ${(labelOf[r.source] ?? r.source).padEnd(COL_SOURCE)}${r.link}${answerNote(r)}`));
   }
 }
 
@@ -96,14 +113,34 @@ function printVerdict(scored) {
   for (const reason of scored.reasons) console.log(dim(`  - ${reason}`));
 }
 
-async function main() {
-  const args = process.argv.slice(2);
-  const detectOnly = args.includes('--detect-only');
-  const iocs = args.filter((a) => a !== '--detect-only');
+function readArgs() {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: {
+      'detect-only': { type: 'boolean', default: false },
+      'no-cache': { type: 'boolean', default: false },
+      help: { type: 'boolean', short: 'h', default: false },
+    },
+  });
+  return { detectOnly: values['detect-only'], fresh: values['no-cache'], help: values.help, iocs: positionals };
+}
 
-  if (iocs.length === 0 || args.includes('--help') || args.includes('-h')) {
+async function main() {
+  let args;
+  try {
+    args = readArgs();
+  } catch (err) {
+    // For example an option we don't know. Never treat it as an IOC.
+    console.error(red(err.message.split('. ')[0]));
     printUsage();
-    process.exitCode = iocs.length === 0 ? 1 : 0;
+    process.exitCode = 1;
+    return;
+  }
+  const { detectOnly, fresh, iocs } = args;
+
+  if (iocs.length === 0 || args.help) {
+    printUsage();
+    process.exitCode = args.help ? 0 : 1;
     return;
   }
 
@@ -119,6 +156,16 @@ async function main() {
     }
   }
   const anyKey = SOURCES.some((s) => config[s.keyName]);
+  const saved = !detectOnly && anyKey ? await openSaved({ config, fresh, onProblem: (m) => console.error(yellow(m)) }) : null;
+  const lookupOptions = {
+    keys: config,
+    timeoutMs: config.requestTimeoutMs,
+    cache: saved?.cache,
+    throttles: saved?.throttles,
+    maxWaitMs: MAX_WAIT_MS,
+    // Messages go to the error output, so they never mix with the results.
+    onWait: (source, ms) => console.error(yellow(`${source.label}: limit reached, waiting ${Math.ceil(ms / 1000)} s for the next free lookup...`)),
+  };
 
   for (const input of iocs) {
     console.log(`${cyan('▶')} ${bold(input)}`);
@@ -139,15 +186,16 @@ async function main() {
       continue;
     }
 
-    if (!detectOnly && anyKey) {
+    if (saved) {
       console.log('');
-      const results = await lookupAll(ioc, { keys: config, timeoutMs: config.requestTimeoutMs });
+      const results = await lookupAll(ioc, lookupOptions);
       printSourceTable(results);
       printVerdict(scoreResults(results));
     }
 
     console.log('');
   }
+  saved?.close();
 }
 
 main().catch((err) => {

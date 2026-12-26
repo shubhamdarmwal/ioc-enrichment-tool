@@ -73,6 +73,18 @@ describe('createThrottle: per minute', () => {
     expect(await p).toEqual({ ok: true, value: 'second' });
   });
 
+  it('tells the caller about a wait, and only then', async () => {
+    const throttle = createThrottle({ perMinute: 1 });
+    const onWait = vi.fn();
+    await throttle.schedule(async () => 1, { onWait });
+    expect(onWait).not.toHaveBeenCalled();
+    const p = throttle.schedule(async () => 2, { onWait });
+    throttle.pause(90_000);
+    await vi.advanceTimersByTimeAsync(90_000);
+    await p;
+    expect(onWait.mock.calls).toEqual([[60_000], [30_000]]); // its turn, then the pause
+  });
+
   it('a refused call does not use up a slot', async () => {
     const throttle = createThrottle({ perMinute: 1, perDay: 10 });
     await throttle.schedule(async () => 1);
