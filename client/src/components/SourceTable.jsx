@@ -1,22 +1,8 @@
-// SourceTable.jsx - one row per threat-intel source.
-//
-// Vendor links come from OUR server's templates. We still only show https
-// links, and open them with rel="noopener noreferrer" so the vendor page
-// can't control this tab or see where the visit came from.
+// SourceTable.jsx - every detail per source: status, verdict, score and weight.
+// The links to the vendors are on the cards above it (SourceCards.jsx).
 
 import { VerdictBadge } from './VerdictBadge.jsx';
-import { safeLink, sourceLabel } from '../utils/format.js';
-
-const STATUS_TEXT = {
-  ok: 'answered',
-  not_found: 'never seen it',
-  unsupported: 'not applicable',
-  rate_limited: 'rate limited',
-  timeout: 'timed out',
-  auth_error: 'key problem',
-  error: 'error',
-  skipped: 'skipped',
-};
+import { sourceLabel, statusText } from '../utils/format.js';
 
 export function SourceTable({ sources, breakdown = [] }) {
   const weights = new Map(breakdown.map((b) => [b.source, b.weight]));
@@ -35,20 +21,11 @@ export function SourceTable({ sources, breakdown = [] }) {
         </thead>
         <tbody>
           {sources.map((s) => {
-            const link = safeLink(s.link);
             return (
               <tr key={s.source}>
-                <th scope="row">
-                  {link ? (
-                    <a href={link} target="_blank" rel="noopener noreferrer">
-                      {sourceLabel(s.source)}
-                    </a>
-                  ) : (
-                    sourceLabel(s.source)
-                  )}
-                </th>
+                <th scope="row">{sourceLabel(s.source)}</th>
                 <td className={`status status-${s.status}`}>
-                  {STATUS_TEXT[s.status] ?? s.status}
+                  {statusText(s.status)}
                   {s.cached && <span className="tag">cached</span>}
                 </td>
                 <td>

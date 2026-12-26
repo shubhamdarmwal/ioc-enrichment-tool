@@ -76,7 +76,7 @@ export function IocInput({ value, onChange, onLookup, onBulk, busy, bulkBusy = f
         rows={bulk ? 8 : 3}
         spellCheck={false}
         autoComplete="off"
-        placeholder={'8.8.8.8\nhxxps://evil[.]com/login\n44d88612fea8a8f36de82e1278abb02f'}
+        placeholder="8.8.8.8"
       />
       <div className="ioc-input-row">
         <div className="detect-line" aria-live="polite">

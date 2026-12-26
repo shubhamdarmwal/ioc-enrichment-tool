@@ -32,6 +32,33 @@ export function capitalize(text) {
   return text ? text[0].toUpperCase() + text.slice(1) : '';
 }
 
+const VERDICTS = new Set(['clean', 'suspicious', 'malicious', 'unknown']);
+
+/** The verdict if we know it, otherwise "unknown". Safe to use in a class name. */
+export function knownVerdict(verdict) {
+  return VERDICTS.has(verdict) ? verdict : 'unknown';
+}
+
+/** What happened when we asked a source, in words. */
+const STATUS_TEXT = Object.freeze({
+  ok: 'answered',
+  not_found: 'never seen it',
+  unsupported: 'not applicable',
+  rate_limited: 'rate limited',
+  timeout: 'timed out',
+  auth_error: 'key problem',
+  error: 'error',
+  skipped: 'skipped',
+});
+
+export function statusText(status) {
+  return STATUS_TEXT[status] ?? status;
+}
+
+/** Did we want an answer, but something went wrong? */
+const PROBLEMS = new Set(['rate_limited', 'timeout', 'auth_error', 'error']);
+export const isProblem = (status) => PROBLEMS.has(status);
+
 /** Only https links from the API are ever shown as links. */
 export function safeLink(url) {
   return typeof url === 'string' && url.startsWith('https://') ? url : null;
