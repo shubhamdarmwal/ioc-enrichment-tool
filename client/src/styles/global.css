@@ -175,7 +175,8 @@ button.secondary { color: var(--text); background: transparent; border: 1px soli
 .source-card { min-width: 0; padding: 12px; font-size: 0.86rem; overflow-wrap: anywhere; border: 1px solid var(--border); border-top: 3px solid var(--tone); border-radius: 10px; }
 .source-problem { border-style: dashed; border-top-style: solid; }
 .source-problem .source-answer::before { content: '⚠ ' / ''; } /* / '' : not read aloud */
-.source-name { font-size: 0.95rem; font-weight: 600; }
+.source-name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: 0.95rem; font-weight: 600; }
+.source-name .tag { margin-left: 0; }
 .source-answer { margin: 4px 0; font-size: 1rem; font-weight: 700; color: var(--tone); }
 .source-details { margin: 18px 0; }
 .source-details summary { width: fit-content; font-weight: 600; cursor: pointer; }
@@ -187,6 +188,7 @@ button.secondary { color: var(--text); background: transparent; border: 1px soli
   font-size: 0.85rem;
   font-weight: 700;
   border: 1px solid currentColor;
+  background: color-mix(in srgb, currentColor 9%, transparent);
 }
 .badge-clean { color: var(--clean); }
 .badge-suspicious { color: var(--suspicious); }
@@ -209,9 +211,10 @@ table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
    inside .table-wrap, instead of squeezing every column. */
 .source-table { min-width: 640px; }
 .bulk-table { min-width: 560px; }
-th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+tbody tr:hover { background: var(--bg); }
 thead th { color: var(--muted); font-weight: 600; }
-.tag { margin-left: 6px; padding: 0 6px; font-size: 0.75rem; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); }
+.tag { display: inline-block; margin-left: 6px; white-space: nowrap; padding: 0 6px; font-size: 0.75rem; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); }
 
 .error-banner {
   padding: 14px 20px;
@@ -232,19 +235,19 @@ thead th { color: var(--muted); font-weight: 600; }
   .verdict-body { padding: 16px 18px 18px; }
 }
 
-/* Some people get dizzy from movement and switch it off on their computer */
-@media (prefers-reduced-motion: reduce) {
-  .example { transition: none; }
-  .example:hover { transform: none; }
-}
-
 /* Bulk jobs */
 h2 { margin: 0; font-size: 1.15rem; }
 .small { font-size: 0.85rem; }
 .bulk-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
-.job-progress progress { width: 100%; height: 10px; accent-color: var(--accent); }
+.job-progress progress { display: block; width: 100%; height: 8px; margin: 12px 0 0; appearance: none; border: 0; border-radius: 999px; background: var(--border); overflow: hidden; }
+/* Browsers draw the bar with their own parts: Chrome, Edge and Safari first, then Firefox. */
+.job-progress progress::-webkit-progress-bar { background: var(--border); }
+.job-progress progress::-webkit-progress-value { background: var(--accent); }
+.job-progress progress::-moz-progress-bar { background: var(--accent); }
 .job-progress p { margin: 6px 0 0; }
 .bulk-table tr.selected { background: var(--bg); }
+.bulk-table th:nth-child(2) { width: 45%; } /* room for a hash on one line */
+.bulk-table td:nth-child(3) { white-space: nowrap; }
 .ioc-cell { min-width: 12em; overflow-wrap: anywhere; } /* wrap long IOCs only where needed */
 .link-button {
   padding: 0;
@@ -278,6 +281,29 @@ a.button.secondary { color: var(--text); border: 1px solid var(--border); }
   border-radius: var(--radius);
 }
 
-/* Source limits line */
-.source-status { display: flex; flex-wrap: wrap; gap: 4px 16px; list-style: none; margin: -8px 0 16px; padding: 0; color: var(--muted); }
-.source-status .busy { color: var(--suspicious); font-weight: 600; }
+/* Source limits: a few words and a thin bar per source */
+.source-status { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px 24px; margin: 0 4px 20px; padding: 0; font-size: 0.82rem; list-style: none; }
+.limit-text { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); }
+.limit-text strong { color: var(--text); font-weight: 600; white-space: nowrap; }
+.limit-text span { text-align: right; }
+.limit-track { height: 4px; margin-top: 4px; background: var(--border); border-radius: 999px; overflow: hidden; }
+.limit-fill { height: 100%; background: var(--accent); }
+.warn .limit-text span { color: var(--suspicious); font-weight: 600; }
+.warn .limit-fill { background: var(--suspicious); }
+
+/* Loading */
+.loading { padding: 34px; text-align: center; animation: appear 0.2s 0.2s backwards; } /* the delay: no flash for quick answers */
+.loading .eye { width: 100px; height: 64px; }
+.loading .iris { animation: look 1.8s ease-in-out infinite; }
+@keyframes appear { from { opacity: 0; } }
+@keyframes look {
+  0%, 100% { transform: translateX(-12px); }
+  50% { transform: translateX(12px); }
+}
+
+/* Some people get dizzy from movement and switch it off on their computer */
+@media (prefers-reduced-motion: reduce) {
+  .example { transition: none; }
+  .example:hover { transform: none; }
+  .loading, .loading .iris { animation: none; }
+}

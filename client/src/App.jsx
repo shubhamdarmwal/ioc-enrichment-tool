@@ -7,6 +7,7 @@ import { useRef, useState } from 'react';
 import { PageHeader } from './components/PageHeader.jsx';
 import { Examples } from './components/Examples.jsx';
 import { IocInput } from './components/IocInput.jsx';
+import { Loading } from './components/Loading.jsx';
 import { VerdictCard } from './components/VerdictCard.jsx';
 import { ErrorBanner } from './components/ErrorBanner.jsx';
 import { BulkResults } from './components/BulkResults.jsx';
@@ -49,11 +50,11 @@ export function App() {
         <SourceStatus sources={sources} bulkSecondsLeft={bulkBusy ? bulk.job?.estimatedSecondsLeft : 0} />
         {nothingYet && <Examples onPick={tryExample} />}
 
-        {single.status === 'loading' && <p className="muted" aria-live="polite">Asking the sources…</p>}
+        {single.status === 'loading' && <Loading text="Asking the sources…" />}
         <ErrorBanner error={single.error} />
         {single.result && <VerdictCard result={single.result} />}
 
-        {bulk.status === 'starting' && <p className="muted" aria-live="polite">Starting the bulk job…</p>}
+        {bulk.status === 'starting' && <Loading text="Starting the bulk job…" />}
         <ErrorBanner error={bulk.error} />
         {/* key: a new job starts with a fresh table (no row selected) */}
         {bulk.job && <BulkResults key={bulk.job.jobId} job={bulk.job} status={bulk.status} />}

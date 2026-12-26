@@ -23,9 +23,11 @@ export function Eye() {
       </defs>
       <path d={OUTLINE} fill="#fff" />
       <g clipPath={`url(#${clipId})`}>
-        <circle cx="80" cy="49" r="32" fill={`url(#${irisId})`} stroke="#0b3d91" strokeWidth="4" />
-        <circle cx="80" cy="49" r="15" fill="#0a0d12" />
-        <circle cx="90" cy="38" r="7" fill="#fff" />
+        <g className="iris">
+          <circle cx="80" cy="49" r="32" fill={`url(#${irisId})`} stroke="#0b3d91" strokeWidth="4" />
+          <circle cx="80" cy="49" r="15" fill="#0a0d12" />
+          <circle cx="90" cy="38" r="7" fill="#fff" />
+        </g>
       </g>
       {/* currentColor: the outline follows the text colour, in light and dark */}
       <path d={OUTLINE} fill="none" stroke="currentColor" strokeWidth="7" strokeLinejoin="round" />

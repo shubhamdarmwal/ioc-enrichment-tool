@@ -19,6 +19,18 @@ describe('App: single lookup', () => {
     expect(JSON.parse(lookupCalls[0][1].body)).toEqual({ ioc: '44d88612fea8a8f36de82e1278abb02f' });
   });
 
+  it('shows that it is working until the answer arrives', async () => {
+    let answer;
+    stubFetch({ 'POST /api/detect': detectOk, 'POST /api/lookup': () => new Promise((resolve) => (answer = resolve)) });
+    render(<App />);
+    await userEvent.type(screen.getByRole('textbox'), '8.8.8.8');
+    await userEvent.click(screen.getByRole('button', { name: 'Look up' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Asking the sources…');
+    answer(eicarResult());
+    expect(await screen.findByRole('article', { name: 'Lookup result' })).toBeInTheDocument();
+    expect(screen.queryByText('Asking the sources…')).toBeNull();
+  });
+
   it("shows the server's error message", async () => {
     stubFetch({
       'POST /api/detect': detectOk,
