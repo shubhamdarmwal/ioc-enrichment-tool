@@ -48,16 +48,16 @@ export function splitBulkInput(text) {
 }
 
 /**
- * Turn pasted text into job items, in the order they were pasted.
+ * Entries -> items with their type, in the same order.
  * Two entries are duplicates when they are the same IOC after refanging,
  * e.g. "8[.]8[.]8[.]8" and "8.8.8.8".
  * @returns {{ items: { input: string, ioc: object }[], duplicatesRemoved: number }}
  */
-export function prepareItems(text) {
+export function uniqueItems(inputs) {
   const seen = new Set();
   const items = [];
   let duplicatesRemoved = 0;
-  for (const input of splitBulkInput(text)) {
+  for (const input of inputs) {
     const ioc = detectIoc(input);
     const key = ioc.valid ? `${ioc.type}:${ioc.value}` : `invalid:${input}`;
     if (seen.has(key)) {
@@ -70,21 +70,33 @@ export function prepareItems(text) {
   return { items, duplicatesRemoved };
 }
 
+/** Turn pasted text into job items. */
+export function prepareItems(text) {
+  return uniqueItems(splitBulkInput(text));
+}
+
+/**
+ * How many of these IOCs one source will really be asked about: it supports
+ * the type, has a key, and has no cached answer yet.
+ */
+export function countCalls(source, iocs, { keys = {}, cache = null } = {}) {
+  if (!keys[source.keyName]) return 0;
+  return iocs.filter(
+    (ioc) => !ioc.reservedRange && source.supports.includes(ioc.type) && !cache?.has(cacheKey(source.id, ioc)),
+  ).length;
+}
+
 /**
  * Guess how many seconds the remaining lookups will take.
  * The slow part is a source with a per-minute limit (VirusTotal: 4 a minute),
- * so we count, per such source, the lookups it will really have to make:
- * it supports the type, has a key, and has no cached answer yet.
+ * so we count, per such source, the lookups it will really have to make.
  */
 export function estimateSeconds(iocs, { sources = SOURCES, keys = {}, cache = null } = {}) {
   let seconds = 0;
   for (const s of sources) {
     const perMinute = s.limits?.perMinute;
-    if (!perMinute || !keys[s.keyName]) continue;
-    const calls = iocs.filter(
-      (ioc) => !ioc.reservedRange && s.supports.includes(ioc.type) && !cache?.has(cacheKey(s.id, ioc)),
-    ).length;
-    seconds = Math.max(seconds, Math.ceil(calls / perMinute) * 60);
+    if (!perMinute) continue;
+    seconds = Math.max(seconds, Math.ceil(countCalls(s, iocs, { keys, cache }) / perMinute) * 60);
   }
   return seconds;
 }

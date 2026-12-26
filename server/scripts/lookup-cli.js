@@ -7,6 +7,7 @@
 //   npm run lookup -- --detect-only "hxxps://evil[.]com/login"
 //   npm run lookup -- --no-cache 8.8.8.8
 //   npm run --silent lookup -- --json 8.8.8.8
+//   npm run lookup -- --file list.txt
 //
 // For every argument it detects the IOC type, then asks every source that
 // supports that type (VirusTotal, AbuseIPDB, AlienVault OTX, URLhaus) at the same
@@ -22,12 +23,16 @@
 // (stderr). With --json the normal output is only JSON, so another program
 // can read it.
 
+import path from 'node:path';
 import { parseArgs, styleText } from 'node:util';
 import { config } from '../src/config.js';
 import { detectIoc } from '../src/ioc/detect.js';
 import { SOURCES, lookupAll } from '../src/sources/index.js';
 import { scoreResults } from '../src/scoring/score.js';
 import { detectItem, lookupItem, toSafeJson } from '../src/services/lookupItem.js';
+import { uniqueItems } from '../src/services/jobs.js';
+import { readListFile } from '../src/services/listFile.js';
+import { dailyLimitWarnings, describeList, summarize } from '../src/services/listSummary.js';
 import { openSaved } from '../src/services/saved.js';
 
 /** Longest wait for one source's turn. A normal wait is under a minute; a pause can be hours. */
@@ -63,6 +68,7 @@ Usage:
   npm run lookup -- [options] <ioc> [more iocs...]
 
 Options:
+  --file <path>   check every IOC in a text file, one per line
   --detect-only   only show the type; ask no source
   --no-cache      ask the sources again instead of using saved answers
   --json          print the results as JSON, for scripts (use: npm run --silent lookup -- --json ...)
@@ -127,24 +133,33 @@ function readArgs() {
       'detect-only': { type: 'boolean', default: false },
       'no-cache': { type: 'boolean', default: false },
       json: { type: 'boolean', default: false },
+      file: { type: 'string' },
       help: { type: 'boolean', short: 'h', default: false },
     },
   });
-  return { detectOnly: values['detect-only'], fresh: values['no-cache'], json: values.json, help: values.help, iocs: positionals };
+  const { file, json, help } = values;
+  // npm starts this script inside server/. INIT_CWD is the folder npm was started in.
+  const listed = file === undefined || help ? [] : readListFile(path.resolve(process.env.INIT_CWD ?? '.', file));
+  return { detectOnly: values['detect-only'], fresh: values['no-cache'], json, help, isList: file !== undefined, iocs: [...positionals, ...listed] };
 }
+
+/** The text as typed, without characters that could control the terminal: a list may come from someone else. */
+const printable = (text) => text.replace(/[\p{Cc}\p{Cf}]/gu, '?');
 
 async function main() {
   let args;
   try {
     args = readArgs();
   } catch (err) {
-    // For example an option we don't know. Never treat it as an IOC.
-    console.error(red(err.message.split('. ')[0]));
-    printUsage(console.error);
+    // An option we don't know (never treat it as an IOC), or a list we can't read.
+    const badOption = err.code?.startsWith('ERR_PARSE_ARGS');
+    console.error(red(badOption ? err.message.split('. ')[0] : err.message));
+    if (badOption) printUsage(console.error);
     process.exitCode = 1;
     return;
   }
-  const { detectOnly, fresh, json, iocs } = args;
+  const { detectOnly, fresh, json, isList } = args;
+  let { iocs } = args;
 
   if (iocs.length === 0 || args.help) {
     printUsage(args.help ? console.log : console.error);
@@ -175,20 +190,36 @@ async function main() {
     onWait: (source, ms) => console.error(yellow(`${source.label}: limit reached, waiting ${Math.ceil(ms / 1000)} s for the next free lookup...`)),
   };
 
+  if (isList) {
+    const { items, duplicatesRemoved } = uniqueItems(iocs);
+    iocs = items.map((item) => item.input);
+    console.error(describeList(items, duplicatesRemoved, detectOnly ? {} : lookupOptions));
+    if (!detectOnly) for (const warning of dailyLimitWarnings(items, lookupOptions)) console.error(yellow(warning));
+  }
+  const outcomes = []; // one word per entry, for the last line of a list
+
   if (json) {
     const items = [];
-    for (const input of iocs) items.push(detectOnly ? await detectItem(input) : await lookupItem(input, lookupOptions));
+    for (const input of iocs) {
+      const item = detectOnly ? await detectItem(input) : await lookupItem(input, lookupOptions);
+      items.push(item);
+      outcomes.push(item.result ? (item.result.verdict ?? 'detected') : item.status);
+      if (isList) console.error(dim(`${items.length} of ${iocs.length} checked`));
+    }
     console.log(toSafeJson(items));
+    if (isList) console.error(summarize(outcomes));
     saved?.close();
     return;
   }
 
-  for (const input of iocs) {
-    console.log(`${cyan('▶')} ${bold(input)}`);
+  for (const [i, input] of iocs.entries()) {
+    const position = isList ? dim(`[${i + 1}/${iocs.length}] `) : '';
+    console.log(`${cyan('▶')} ${position}${bold(printable(input))}`);
     const ioc = detectIoc(input);
 
     if (!ioc.valid) {
-      console.log(`${label('Result')}${red('invalid')} - ${ioc.reason}\n`);
+      console.log(`${label('Result')}${red('invalid')} - ${printable(ioc.reason)}\n`);
+      outcomes.push('invalid');
       continue;
     }
 
@@ -199,6 +230,7 @@ async function main() {
 
     if (ioc.reservedRange) {
       console.log(`${label('Scope')}${yellow(ioc.reservedRange)} - not sent to threat-intel APIs\n`);
+      outcomes.push(detectOnly ? 'detected' : 'unknown');
       continue;
     }
 
@@ -206,11 +238,16 @@ async function main() {
       console.log('');
       const results = await lookupAll(ioc, lookupOptions);
       printSourceTable(results);
-      printVerdict(scoreResults(results));
+      const scored = scoreResults(results);
+      printVerdict(scored);
+      outcomes.push(scored.verdict);
+    } else {
+      outcomes.push(detectOnly ? 'detected' : 'unknown');
     }
 
     console.log('');
   }
+  if (isList) console.error(summarize(outcomes));
   saved?.close();
 }
 
