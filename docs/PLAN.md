@@ -150,7 +150,7 @@ iocyou/
         ├── hooks/                # useLookup, useBulkJob
         ├── components/           # IocInput, VerdictCard, VerdictBadge, RiskMeter,
         │                         # ReasonList, SourceTable, BulkResultsTable,
-        │                         # JobProgress, ExportButton, ErrorBanner
+        │                         # JobProgress, ExportButton, CopyForTicket, ErrorBanner
         ├── utils/                # defang.js (display), format.js
         ├── styles/global.css
         └── __tests__/
