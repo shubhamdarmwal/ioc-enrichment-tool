@@ -3,7 +3,9 @@
 // A single lookup and a bulk job can be on screen at the same time: looking
 // up one IOC while a long bulk job runs doesn't hide the job.
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { PageHeader } from './components/PageHeader.jsx';
+import { Examples } from './components/Examples.jsx';
 import { IocInput } from './components/IocInput.jsx';
 import { VerdictCard } from './components/VerdictCard.jsx';
 import { ErrorBanner } from './components/ErrorBanner.jsx';
@@ -15,21 +17,27 @@ import { SourceStatus } from './components/SourceStatus.jsx';
 
 export function App() {
   const [text, setText] = useState('');
+  const mainRef = useRef(null);
   const single = useLookup();
   const bulk = useBulkJob();
   const bulkBusy = bulk.status === 'starting' || bulk.status === 'running';
+  const nothingYet = single.status === 'idle' && bulk.status === 'idle';
   // Refresh the limits line whenever a lookup or job changes state, and every
   // few seconds while a job runs.
   const sources = useSourcesStatus({ refreshKey: `${single.status}:${bulk.status}:${bulk.job?.done ?? 0}`, live: bulkBusy });
 
+  function tryExample(ioc) {
+    setText(ioc);
+    single.run(ioc);
+    // The clicked button disappears, so keyboard users continue from here.
+    mainRef.current?.focus();
+  }
+
   return (
     <div className="page">
-      <header className="page-head">
-        <h1>IOCyou</h1>
-        <p className="muted">One verdict from VirusTotal, AbuseIPDB, AlienVault OTX and URLhaus, with the reasons behind it.</p>
-      </header>
+      <PageHeader />
 
-      <main>
+      <main ref={mainRef} tabIndex={-1}>
         <IocInput
           value={text}
           onChange={setText}
@@ -39,6 +47,7 @@ export function App() {
           bulkBusy={bulkBusy}
         />
         <SourceStatus sources={sources} bulkSecondsLeft={bulkBusy ? bulk.job?.estimatedSecondsLeft : 0} />
+        {nothingYet && <Examples onPick={tryExample} />}
 
         {single.status === 'loading' && <p className="muted" aria-live="polite">Asking the sources…</p>}
         <ErrorBanner error={single.error} />

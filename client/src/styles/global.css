@@ -3,20 +3,24 @@
    block of overrides. */
 
 :root {
-  --bg: #f6f7f9;
+  --bg: #f3f5f9;
+  --glow: #dbe6ff; /* soft colour behind the logo */
   --surface: #ffffff;
   --text: #1b1f24;
-  --muted: #5b6573;
+  --muted: #56606e;
   --border: #d6dbe1;
   --accent: #2557d6;
+  --accent-hover: #1c47b5;
+  --logo: #0969da;
   --accent-text: #ffffff;
   --clean: #1a7f37;
-  --suspicious: #9a6700;
+  --suspicious: #8a5c00;
   --malicious: #cf222e;
-  --unknown: #6e7781;
+  --unknown: #59636e;
   --error-bg: #ffebe9;
   --error-text: #82071e;
-  --radius: 8px;
+  --shadow: 0 1px 2px #1b1f240f, 0 8px 24px #1b1f2412;
+  --radius: 10px;
   --mono: ui-monospace, 'Cascadia Code', Consolas, monospace;
   color-scheme: light dark;
 }
@@ -24,18 +28,22 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #0d1117;
+    --glow: #14264a;
     --surface: #161b22;
     --text: #e6edf3;
-    --muted: #9198a1;
+    --muted: #9da7b3;
     --border: #30363d;
     --accent: #4c8dff;
+    --accent-hover: #6ba1ff;
+    --logo: #4c8dff;
     --accent-text: #0d1117;
     --clean: #3fb950;
     --suspicious: #d29922;
     --malicious: #f85149;
-    --unknown: #8b949e;
+    --unknown: #9198a1;
     --error-bg: #3c1618;
     --error-text: #ffa198;
+    --shadow: 0 8px 24px #0006;
   }
 }
 
@@ -43,26 +51,43 @@
 
 body {
   margin: 0;
-  background: var(--bg);
+  background: radial-gradient(900px 340px at 50% -80px, var(--glow), transparent) no-repeat var(--bg);
   color: var(--text);
   font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 
 code { font-family: var(--mono); }
 a { color: var(--accent); }
-h1 { margin: 0 0 4px; font-size: 1.6rem; }
 h3 { margin: 16px 0 6px; font-size: 1rem; }
 
-.page { max-width: 980px; margin: 0 auto; padding: 24px 16px 40px; }
-.page-head { margin-bottom: 20px; }
-.page-foot { margin-top: 32px; font-size: 0.85rem; }
+.page { max-width: 980px; margin: 0 auto; padding: 34px 16px 40px; }
+main:focus { outline: none; } /* only focused by our code, never with Tab */
+.page-foot { margin-top: 32px; font-size: 0.85rem; text-align: center; }
+
+/* Logo and header */
+.page-head { margin-bottom: 24px; text-align: center; }
+.page-head p { margin: 0; }
+.logo {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  font-size: 52px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -1px;
+}
+.logo .eye { width: 63px; height: 40px; margin: 7px 3px 0 4px; }
+.logo-you { margin-left: 3px; color: var(--logo); }
+.page-head .tagline { margin: 12px 0 2px; font-size: 1.3rem; font-weight: 600; }
+
 .muted { color: var(--muted); }
 
 .card, .ioc-input {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 16px;
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  padding: 20px;
   margin-bottom: 16px;
 }
 
@@ -71,8 +96,8 @@ h3 { margin: 16px 0 6px; font-size: 1rem; }
 .ioc-input textarea {
   width: 100%;
   resize: vertical;
-  padding: 10px;
-  font: 14px/1.4 var(--mono);
+  padding: 12px;
+  font: 15px/1.4 var(--mono);
   color: var(--text);
   background: var(--bg);
   border: 1px solid var(--border);
@@ -97,8 +122,27 @@ button {
   cursor: pointer;
   white-space: nowrap;
 }
+button:not(.secondary, .example, .link-button):not(:disabled):hover { background: var(--accent-hover); }
+button.secondary:not(:disabled):hover, a.button.secondary:hover { color: var(--accent); border-color: var(--accent); }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
 button.secondary { color: var(--text); background: transparent; border: 1px solid var(--border); }
+
+/* Safe examples, shown until the first lookup */
+.example-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 10px; }
+.example {
+  min-width: 0; /* lets a long hash be cut off with "…" */
+  padding: 14px;
+  font-weight: normal;
+  text-align: left;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  transition: border-color 0.15s, transform 0.15s;
+}
+.example:hover { border-color: var(--accent); transform: translateY(-2px); }
+.example code { display: block; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: var(--accent); }
+.example .muted { white-space: normal; }
 
 /* Verdict */
 .verdict-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
@@ -153,6 +197,13 @@ thead th { color: var(--muted); font-weight: 600; }
 
 @media (max-width: 600px) {
   .ioc-input-row { flex-direction: column; align-items: stretch; }
+  .example-list { grid-template-columns: 1fr; }
+}
+
+/* Some people get dizzy from movement and switch it off on their computer */
+@media (prefers-reduced-motion: reduce) {
+  .example { transition: none; }
+  .example:hover { transform: none; }
 }
 
 /* Bulk jobs */
