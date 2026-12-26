@@ -14,6 +14,8 @@ A tool that handles malicious URLs and third-party threat data is itself a targe
 | **Fake lines in a ticket** | A malware name with a hidden line break adds its own "Verdict: Clean" line to the copied text | Every piece of source text is kept on one line: line breaks, control characters and invisible formatting characters are removed. | `client/src/utils/ticket.js` |
 | **CSV injection** | A cell like `=HYPERLINK(...)` runs as a formula in Excel | Every cell is quoted, and cells starting with `= + - @`, tab or CR get a `'` prefix. | `server/src/services/csv.js` |
 | **Quota abuse / flooding** | A script in a loop uses up the free API quotas, or floods the server | Per-IP rate limits (lookup 30/min, jobs 5/min, detect 120/min), per-source throttles, a cache, at most 3 running jobs and 50 stored, a 50 kB body limit and zod validation. | `middleware/rateLimiter.js`, `services/` |
+| **Saved lookups** | Someone reads which IOCs you looked up | The file is in git-ignored `server/data/`, never holds an API key, and on Linux and macOS only your account can read it (on Windows, the project folder's permissions apply). `npm run clear-saved` removes the text from the file, not just the entries; `SAVE_RESULTS=off` stops saving. | `server/src/services/store.js` |
+| **Hostile list files** | A line in a shared list clears or fakes the terminal output | Control and invisible characters in an entry are shown as `?`; JSON output is plain ASCII; files over 1 MB are refused. | `server/scripts/lookup-cli.js`, `services/listFile.js` |
 | **Guessing other people's jobs** | Reading someone else's bulk results by trying ids 1, 2, 3 | Job ids are random UUIDs. | `server/src/services/jobs.js` |
 | **Untrusted API responses** | A changed or hostile response breaks parsing or injects data | Only needed fields are kept, types are checked and long text is cut. | `server/src/sources/*.js` |
 | **Clickjacking, MIME sniffing** | The page is framed by another site, or a file is run as the wrong type | helmet: `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff`; HSTS in production. `X-Powered-By` is off. | `middleware/security.js` |
@@ -23,7 +25,7 @@ A tool that handles malicious URLs and third-party threat data is itself a targe
 ## Known limits
 
 - The rate limiter keys on the client IP. Behind a reverse proxy, Express's `trust proxy` setting would be needed.
-- Cache, throttle counts and jobs are in memory; VirusTotal still counts calls made before a restart.
+- Limits are counted on this computer only. Calls made with the same API key elsewhere are not included.
 - There is no user authentication: the tool is meant for one person on their own computer.
 
 ## Reporting a problem

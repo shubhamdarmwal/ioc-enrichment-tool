@@ -47,13 +47,15 @@ Why not keep the request open? VirusTotal's free tier allows 4 lookups a minute,
 | `server/src/lib/` | `http.js` (the one fetch helper: timeout, retry, https host allow-list), `errors.js` |
 | `server/src/sources/` | One client per source, the source registry and `lookupAll()` |
 | `server/src/scoring/` | `weights.js` (all numbers) and `score.js` |
-| `server/src/services/` | `enrich.js`, `cache.js`, `throttle.js`, `jobs.js`, `csv.js` |
+| `server/src/services/` | `enrich.js`, `saved.js` and `store.js` (saved answers and limit counts), `cache.js`, `throttle.js`, `jobs.js`, `csv.js`, and the command line's `listFile.js`, `listSummary.js`, `lookupItem.js` |
 | `server/src/routes/`, `middleware/` | The Express API |
 | `client/src/` | The React page: `api/client.js` (every API call), hooks, components |
 
 ## Design choices
 
-- **In memory only:** cache, throttle counts and jobs are lost when the server restarts. That keeps setup to `npm install`, with no database. MongoDB is a listed future upgrade.
+- **One small file for saved data:** answers and limit counts are kept in a SQLite file, `server/data/iocyou.db`. SQLite is built into Node, so setup is still just `npm install`. If the file can't be used, the tool falls back to memory and lookups still work. Bulk jobs are in memory only.
+- **The web server and the command line share limits:** taking a turn is one locked step in that file, so together they never go over VirusTotal's 4 a minute.
+- **Saved answers know their scoring:** they include our sub-scores, so each one is stored with a version made from the numbers in `weights.js`. When those change, older answers are ignored.
 - **Cache per source, not per verdict:** if OTX timed out but VirusTotal answered, the next lookup only asks OTX again.
 - **Only real answers are cached:** a timeout or rate limit is retried next time, not remembered for 6 hours.
 - **"Unknown" is a real answer:** an IOC no source knows gets `200` with verdict Unknown, never Clean.

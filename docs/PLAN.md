@@ -4,7 +4,7 @@
 
 A SOC-analyst-style web application: paste an indicator of compromise (IOC), or a list of them. The backend detects the indicator type, queries several free threat-intelligence sources, normalizes the results, calculates one combined risk verdict, and the React frontend displays it.
 
-**Stack:** Node.js + Express backend, React (Vite) frontend, plain JavaScript, in-memory cache (MongoDB optional later).
+**Stack:** Node.js + Express backend, React (Vite) frontend, plain JavaScript, in-memory cache (MongoDB optional later). Since v1.3.0, results and limit counts are saved in a local SQLite file.
 **Sources:** VirusTotal (free tier), AbuseIPDB (free tier), AlienVault OTX, optional Shodan InternetDB.
 
 ## Progress
