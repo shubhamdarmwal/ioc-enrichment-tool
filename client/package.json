@@ -1,6 +1,6 @@
 {
   "name": "iocyou-client",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "React (Vite) web page for IOCyou.",
   "type": "module",

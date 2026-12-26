@@ -1,6 +1,6 @@
 {
   "name": "iocyou-server",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "Backend for IOCyou: type detection, threat-intel lookups, scoring.",
   "type": "module",
