@@ -14,7 +14,7 @@ describe('App: single lookup', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Look up' }));
 
     expect(await screen.findByRole('article', { name: 'Lookup result' })).toBeInTheDocument();
-    expect(screen.getByText('68/100')).toBeInTheDocument();
+    expect(screen.getByRole('article', { name: 'Lookup result' })).toHaveTextContent('68/100');
     const lookupCalls = fake.mock.calls.filter(([url]) => url === '/api/lookup');
     expect(JSON.parse(lookupCalls[0][1].body)).toEqual({ ioc: '44d88612fea8a8f36de82e1278abb02f' });
   });

@@ -130,7 +130,7 @@ describe('App: bulk jobs', () => {
     await u.clear(screen.getByRole('textbox'));
     await u.type(screen.getByRole('textbox'), '44d88612fea8a8f36de82e1278abb02f');
     await u.click(screen.getByRole('button', { name: 'Look up' }));
-    expect(await screen.findByText('68/100')).toBeInTheDocument();
+    expect(await screen.findByRole('article', { name: 'Lookup result' })).toHaveTextContent('68/100');
     expect(screen.getByRole('region', { name: 'Bulk job' })).toBeInTheDocument();
   });
 

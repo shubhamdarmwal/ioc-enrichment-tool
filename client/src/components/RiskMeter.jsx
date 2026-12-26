@@ -1,23 +1,25 @@
-// RiskMeter.jsx - the 0-100 risk score as a bar, with the number next to it.
-// Bands match server/src/scoring/weights.js: clean 0-24, suspicious 25-59, malicious 60+.
+// RiskMeter.jsx - the 0-100 risk score as a bar, with marks where
+// "suspicious" and "malicious" begin. The number itself is shown at the top
+// of the card (VerdictCard.jsx), which also sets the bar's colour.
 
-export function riskBand(score) {
-  if (score >= 60) return 'malicious';
-  if (score >= 25) return 'suspicious';
-  return 'clean';
-}
+// Same numbers as VERDICT_BANDS in server/src/scoring/weights.js.
+const SUSPICIOUS_FROM = 25;
+const MALICIOUS_FROM = 60;
 
 export function RiskMeter({ score }) {
-  if (score === null || score === undefined) {
-    return <div className="risk risk-none">Risk: no score (no source had data)</div>;
-  }
   const value = Math.max(0, Math.min(100, score));
   return (
     <div className="risk">
       <div className="risk-track" role="meter" aria-label="Risk score" aria-valuemin={0} aria-valuemax={100} aria-valuenow={value}>
-        <div className={`risk-fill risk-${riskBand(value)}`} style={{ width: `${value}%` }} />
+        <div className="risk-fill" style={{ width: `${value}%` }} />
+        <span className="risk-mark" style={{ left: `${SUSPICIOUS_FROM}%` }} />
+        <span className="risk-mark" style={{ left: `${MALICIOUS_FROM}%` }} />
       </div>
-      <span className="risk-number">{value}/100</span>
+      <div className="risk-scale muted">
+        <span>Clean</span>
+        <span style={{ left: `${SUSPICIOUS_FROM}%` }}>Suspicious {SUSPICIOUS_FROM}+</span>
+        <span style={{ left: `${MALICIOUS_FROM}%` }}>Malicious {MALICIOUS_FROM}+</span>
+      </div>
     </div>
   );
 }

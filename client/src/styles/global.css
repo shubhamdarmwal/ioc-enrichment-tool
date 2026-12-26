@@ -144,13 +144,41 @@ button.secondary { color: var(--text); background: transparent; border: 1px soli
 .example code { display: block; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: var(--accent); }
 .example .muted { white-space: normal; }
 
-/* Verdict */
-.verdict-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
-.ioc-value { font-size: 1.1rem; word-break: break-all; }
-.verdict-card { border-left: 4px solid var(--unknown); }
-.verdict-clean { border-left-color: var(--clean); }
-.verdict-suspicious { border-left-color: var(--suspicious); }
-.verdict-malicious { border-left-color: var(--malicious); }
+/* One colour per verdict. Anything inside can use var(--tone). */
+.tone-clean { --tone: var(--clean); }
+.tone-suspicious { --tone: var(--suspicious); }
+.tone-malicious { --tone: var(--malicious); }
+.tone-unknown { --tone: var(--unknown); }
+
+/* Result card */
+.verdict-card { padding: 0; overflow: hidden; }
+.verdict-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  padding: 22px;
+  border-top: 4px solid var(--tone);
+  background: var(--surface); /* for browsers without color-mix */
+  background: color-mix(in srgb, var(--tone) 9%, var(--surface));
+}
+.verdict-head p { margin: 0; }
+.verdict-head .verdict-word { margin-bottom: 6px; font-size: 2rem; font-weight: 700; line-height: 1.1; color: var(--tone); }
+.ioc-value { font-size: 1.1rem; font-weight: 600; overflow-wrap: anywhere; }
+.verdict-head .verdict-warning { margin-top: 6px; font-weight: 600; }
+.verdict-score { color: var(--muted); white-space: nowrap; }
+.verdict-score strong { font-size: 3.4rem; line-height: 1; color: var(--tone); }
+.verdict-body { padding: 18px 22px 22px; }
+
+.source-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 16px 0 20px; padding: 0; list-style: none; }
+.source-cards:first-child { margin-top: 0; }
+.source-card { min-width: 0; padding: 12px; font-size: 0.86rem; overflow-wrap: anywhere; border: 1px solid var(--border); border-top: 3px solid var(--tone); border-radius: 10px; }
+.source-problem { border-style: dashed; border-top-style: solid; }
+.source-problem .source-answer::before { content: '⚠ ' / ''; } /* / '' : not read aloud */
+.source-name { font-size: 0.95rem; font-weight: 600; }
+.source-answer { margin: 4px 0; font-size: 1rem; font-weight: 700; color: var(--tone); }
+.source-details { margin: 18px 0; }
+.source-details summary { width: fit-content; font-weight: 600; cursor: pointer; }
 
 .badge {
   display: inline-block;
@@ -165,16 +193,14 @@ button.secondary { color: var(--text); background: transparent; border: 1px soli
 .badge-malicious { color: var(--malicious); }
 .badge-unknown { color: var(--unknown); }
 
-.risk { display: flex; align-items: center; gap: 10px; margin: 14px 0 4px; }
-.risk-none { color: var(--muted); }
-.risk-track { flex: 1; height: 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
-.risk-fill { height: 100%; }
-.risk-clean { background: var(--clean); }
-.risk-suspicious { background: var(--suspicious); }
-.risk-malicious { background: var(--malicious); }
-.risk-number { font-weight: 700; min-width: 4.5em; text-align: right; }
+.risk-track { position: relative; height: 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 999px; }
+.risk-fill { height: 100%; background: var(--tone); border-radius: 999px; }
+.risk-mark { position: absolute; top: -4px; width: 2px; height: 16px; background: var(--muted); }
+.risk-scale { position: relative; height: 20px; margin-top: 5px; font-size: 0.78rem; }
+.risk-scale span { position: absolute; }
 
 .notes, .reasons ul { margin: 0; padding-left: 20px; }
+.notes { margin-top: 10px; }
 
 /* Tables */
 .table-wrap { overflow-x: auto; margin-top: 12px; }
@@ -188,16 +214,22 @@ thead th { color: var(--muted); font-weight: 600; }
 .tag { margin-left: 6px; padding: 0 6px; font-size: 0.75rem; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); }
 
 .error-banner {
-  padding: 10px 14px;
+  padding: 14px 20px;
   margin-bottom: 16px;
   color: var(--error-text);
   background: var(--error-bg);
-  border-radius: var(--radius);
+  border: 1px solid;
+  border-radius: 14px;
 }
 
 @media (max-width: 600px) {
   .ioc-input-row { flex-direction: column; align-items: stretch; }
   .example-list { grid-template-columns: 1fr; }
+  .source-cards { grid-template-columns: 1fr 1fr; }
+  .verdict-head { gap: 12px; padding: 18px; }
+  .verdict-head .verdict-word { font-size: 1.5rem; }
+  .verdict-score strong { font-size: 2.4rem; }
+  .verdict-body { padding: 16px 18px 18px; }
 }
 
 /* Some people get dizzy from movement and switch it off on their computer */
