@@ -1,6 +1,6 @@
 // rateLimiter.js - limits how often one IP address can call an endpoint.
 //
-// Each lookup can cost up to three upstream API calls, and VirusTotal's free
+// Each lookup can cost up to four upstream API calls, and VirusTotal's free
 // tier allows only 4 a minute, so a client sending requests in a loop would
 // use up our quota fast. Over the limit, we answer 429 in our usual JSON
 // error shape and say how long to wait.

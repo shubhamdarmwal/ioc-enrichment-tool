@@ -10,13 +10,15 @@ flowchart TD
     DET --> ORCH[enrich.js<br/>which sources support this type?]
     ORCH --> CACHE{Cached for<br/>this source?}
     CACHE -->|yes| NORM
-    CACHE -->|no| Q[Per-source throttle<br/>VirusTotal 4/min, 500/day]
+    CACHE -->|no| Q[Per-source throttle<br/>e.g. VirusTotal 4/min, 500/day]
     Q --> VT[VirusTotal]
     Q --> AB[AbuseIPDB]
     Q --> OTX[AlienVault OTX]
+    Q --> UH[URLhaus]
     VT --> NORM[Normalize → SourceResult]
     AB --> NORM
     OTX --> NORM
+    UH --> NORM
     NORM --> SCORE[Scoring<br/>verdict · risk · confidence · reasons]
     SCORE --> UI
 ```

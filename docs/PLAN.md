@@ -404,7 +404,7 @@ The numbers above are illustrative.
 **Future upgrades**
 - AI-generated summary per IOC: feed it normalized JSON only, and treat third-party text as a prompt-injection risk.
 - MongoDB history and persistent jobs
-- URLhaus / MalwareBazaar / GreyNoise sources
+- MalwareBazaar / ThreatFox / GreyNoise sources (URLhaus was added in Phase 6, v1.1.0)
 - STIX 2.1 / MISP export
 - MITRE ATT&CK tags from OTX
 - IOC extraction from free text
