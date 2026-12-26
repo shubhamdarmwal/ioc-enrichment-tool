@@ -10,7 +10,7 @@ Paste an IP address, domain, URL or file hash. IOCyou checks VirusTotal, AbuseIP
 
 *Say it out loud: "I-O-C you" = "I see you".*
 
-![Demo: a file hash lookup, then a bulk job of five entries](docs/images/demo.gif)
+![Demo: a click on a safe example, its verdict, then a bulk job of five entries](docs/images/demo.gif)
 
 ## Contents
 
@@ -33,7 +33,7 @@ npm run build
 npm start
 ```
 
-Open <http://127.0.0.1:4000> and paste an IOC. It starts without any API keys, but every verdict is *Unknown* until you add at least one free key: see [Full setup](#full-setup).
+Open <http://127.0.0.1:4000> and paste an IOC, or click one of the safe examples. It starts without any API keys, but every verdict is *Unknown* until you add at least one free key: see [Full setup](#full-setup).
 
 ## Features
 
@@ -41,14 +41,14 @@ Open <http://127.0.0.1:4000> and paste an IOC. It starts without any API keys, b
 - **Four sources, asked in parallel:** VirusTotal (engine counts), AbuseIPDB (abuse reports for IPs), AlienVault OTX (threat pulses, malware families, ATT&CK IDs) and URLhaus (links that spread malware).
 - **One explained verdict:** a weighted score, override rules for strong signals, a confidence level and a plain-language "Why?" list. [How scoring works](docs/scoring.md)
 - **"No data" is never "clean":** an IOC no source knows is *Unknown*.
-- **One broken source never breaks the rest:** a bad key, timeout or used-up quota shows in that source's row, and the others still answer.
+- **One broken source never breaks the rest:** a bad key, timeout or used-up quota shows on that source's card, the others still answer, and the result says it may be incomplete.
 - **Private addresses stay private:** internal and reserved IPs are recognised and never sent to any API.
 - **Lives within free-tier limits:** the web page, API and command line share saved answers and each source's limits (VirusTotal: 4 a minute, 500 a day). Both survive a restart.
 - **Bulk mode:** up to 50 IOCs run as a background job; the table fills in as results arrive, and results download as an Excel-safe CSV.
 - **Copy for ticket:** one click copies the result as plain text, with the IOC defanged, ready to paste into a ticket.
 - **Lists and scripts:** the command line checks a whole file (`--file`) and prints JSON for other programs (`--json`).
 - **Three ways to use it:** a React web page, a REST API and a command line.
-- **543 tests** (server and page) with about 97% line coverage, run by CI on Node 22 and 24.
+- **554 tests** (server and page) with about 97% line coverage, run by CI on Node 22 and 24.
 
 ## Screenshots
 
@@ -305,11 +305,12 @@ server/
 client/
 ├── index.html
 ├── vite.config.js            # Dev proxy: /api -> http://127.0.0.1:4000
+├── public/favicon.svg        # Browser tab icon
 └── src/
-    ├── App.jsx               # The page: input, single result, bulk job
+    ├── App.jsx               # The page: input, examples, single result, bulk job
     ├── api/client.js         # Every call to the API, with safe error messages
     ├── hooks/                # useDetect, useLookup, useBulkJob, useSourcesStatus
-    ├── components/           # IocInput, VerdictCard, SourceTable, BulkResults, SourceStatus, ...
+    ├── components/           # IocInput, VerdictCard, SourceCards, BulkResults, SourceStatus, ...
     ├── utils/                # Labels, formatting, entry counting
     ├── styles/global.css     # CSS variables, light and dark
     └── __tests__/            # React Testing Library tests with a fake API

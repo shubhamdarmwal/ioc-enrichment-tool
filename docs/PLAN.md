@@ -149,7 +149,7 @@ iocyou/
         ├── api/client.js         # All backend calls in one file
         ├── hooks/                # useLookup, useBulkJob
         ├── components/           # IocInput, VerdictCard, VerdictBadge, RiskMeter,
-        │                         # ReasonList, SourceTable, BulkResultsTable,
+        │                         # ReasonList, SourceCards, SourceTable, BulkResultsTable,
         │                         # JobProgress, ExportButton, CopyForTicket, ErrorBanner
         ├── utils/                # defang.js (display), format.js
         ├── styles/global.css
